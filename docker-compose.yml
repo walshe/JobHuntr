@@ -1,0 +1,21 @@
+# Local Postgres + pgvector for JobHuntr (design D6). Start with: docker compose up -d
+services:
+  postgres:
+    image: pgvector/pgvector:1.0.0-pg18   # keep in sync with TestcontainersConfiguration
+    container_name: jobhuntr-postgres
+    environment:
+      POSTGRES_DB: jobhuntr
+      POSTGRES_USER: ${JOBHUNTR_DB_USER:-jobhuntr}
+      POSTGRES_PASSWORD: ${JOBHUNTR_DB_PASSWORD:-jobhuntr}
+    ports:
+      - "127.0.0.1:${JOBHUNTR_DB_PORT:-5433}:5432"   # loopback only
+    volumes:
+      - jobhuntr-pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  jobhuntr-pgdata:
