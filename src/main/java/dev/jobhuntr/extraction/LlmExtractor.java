@@ -1,0 +1,119 @@
+package dev.jobhuntr.extraction;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import dev.jobhuntr.ingestion.RawDocument;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.metadata.Usage;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.PromptTemplate;
+import org.springframework.ai.converter.BeanOutputConverter;
+import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.Resource;
+import org.springframework.stereotype.Component;
+
+/**
+ * Draft LLM extractor (spike 2): prompt-based structured output via BeanOutputConverter, validation,
+ * and one retry with the error fed back (design D4).
+ */
+@Component
+public class LlmExtractor {
+
+	public static final String PROMPT_VERSION = "extract-v1";
+
+	private static final int MAX_INPUT_CHARS = 12_000;
+
+	private final ChatClient chat;
+
+	private final String systemTemplate;
+
+	private final BeanOutputConverter<ExtractedPosting> converter = new BeanOutputConverter<>(ExtractedPosting.class);
+
+	public LlmExtractor(ChatClient.Builder builder,
+			@Value("classpath:prompts/" + PROMPT_VERSION + ".st") Resource prompt) throws java.io.IOException {
+		this.chat = builder.build();
+		this.systemTemplate = prompt.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+	}
+
+	public record Outcome(ExtractedPosting posting, int attempts, String error, long promptTokens,
+			long completionTokens, long millis) {
+		public boolean ok() {
+			return posting != null;
+		}
+	}
+
+	public Outcome extract(RawDocument doc, String model) {
+		String system = new PromptTemplate(systemTemplate).render(Map.of("source", doc.source())) + "\n\n"
+				+ converter.getFormat();
+		String text = ExtractionInput.toText(doc);
+		if (text.length() > MAX_INPUT_CHARS) {
+			text = text.substring(0, MAX_INPUT_CHARS);
+		}
+		long start = System.currentTimeMillis();
+		long in = 0;
+		long out = 0;
+		String error = null;
+		String user = "Document:\n<<<\n" + text + "\n>>>";
+		for (int attempt = 1; attempt <= 2; attempt++) {
+			String userMsg = (error == null) ? user
+					: user + "\n\nYour previous answer was invalid: " + error
+							+ "\nReturn only the corrected JSON object.";
+			try {
+				ChatResponse resp = chat.prompt()
+					.system(system)
+					.user(userMsg)
+					.options(OpenAiChatOptions.builder().model(model).temperature(0.0).maxTokens(1500))
+					.call()
+					.chatResponse();
+				Usage usage = resp.getMetadata().getUsage();
+				if (usage != null) {
+					in += nz(usage.getPromptTokens());
+					out += nz(usage.getCompletionTokens());
+				}
+				String content = resp.getResult().getOutput().getText();
+				ExtractedPosting p = converter.convert(content);
+				List<String> problems = validate(p);
+				if (problems.isEmpty()) {
+					return new Outcome(p, attempt, null, in, out, System.currentTimeMillis() - start);
+				}
+				error = String.join("; ", problems);
+			}
+			catch (RuntimeException e) {
+				error = e.getClass().getSimpleName() + ": " + abbreviate(String.valueOf(e.getMessage()), 300);
+			}
+		}
+		return new Outcome(null, 2, error, in, out, System.currentTimeMillis() - start);
+	}
+
+	static List<String> validate(ExtractedPosting p) {
+		List<String> problems = new ArrayList<>();
+		if (p == null) {
+			problems.add("empty response");
+			return problems;
+		}
+		if (!p.isJobPosting()) {
+			return problems;
+		}
+		if (p.engagement() == null) problems.add("engagement is required");
+		if (p.workMode() == null) problems.add("workMode is required");
+		if (p.remoteScope() == null) problems.add("remoteScope is required");
+		if (p.rateConfidence() == null) problems.add("rateConfidence is required");
+		if (p.rateMin() != null && p.rateMax() != null && p.rateMin() > p.rateMax()) problems.add("rateMin > rateMax");
+		boolean hasRate = p.rateMin() != null || p.rateMax() != null;
+		if (hasRate && (p.currency() == null || p.ratePeriod() == null)) problems.add("a rate needs currency and ratePeriod");
+		if (p.summary() != null && p.summary().length() > 200) problems.add("summary longer than 200 characters");
+		return problems;
+	}
+
+	private static long nz(Integer v) {
+		return v == null ? 0 : v;
+	}
+
+	private static String abbreviate(String s, int max) {
+		return s.length() <= max ? s : s.substring(0, max) + "...";
+	}
+
+}

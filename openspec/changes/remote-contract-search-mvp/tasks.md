@@ -8,8 +8,8 @@
 
 ## 2. Spike: extraction via OpenRouter (risk: structured output reliability, cost)
 
-- [ ] 2.1 Configure the Spring AI OpenAI starter with the OpenRouter base URL, API key from env, and a configurable model slug
-- [ ] 2.2 Collect ~30 real samples (Remotive listings + HN comments + a few RSS items, e.g. JobServe) as fixtures under src/test/resources
+- [x] 2.1 Configure the Spring AI OpenAI starter with the OpenRouter base URL, API key from env, and a configurable model slug
+- [x] 2.2 Collect ~30 real samples (Remotive listings + HN comments + a few RSS items, e.g. JobServe) as fixtures under src/test/resources
 - [ ] 2.3 Implement a draft extraction record + prompt with BeanOutputConverter; run over the fixtures and measure parse failures, rate parsing accuracy and remote-scope accuracy
 - [ ] 2.4 Compare at least two models on the fixtures (quality, tokens, cost); choose a default and record it in design.md; switch to tool-calling extraction if prompt-based parsing fails >5%
 
