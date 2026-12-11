@@ -34,8 +34,9 @@ class IngestionRunServiceTest {
 	@Autowired
 	RunRepository runs;
 
-	@Autowired
-	ObjectProvider<RunStep> steps;
+	/** No extraction step: these tests are about fetching and run bookkeeping. */
+	final ObjectProvider<RunStep> steps = new org.springframework.beans.factory.support.StaticListableBeanFactory()
+		.getBeanProvider(RunStep.class);
 
 	@Autowired
 	JdbcClient jdbc;
@@ -176,6 +177,31 @@ class IngestionRunServiceTest {
 			.get(30, TimeUnit.SECONDS);
 		assertThat(s.perSource()).extracting(SourceSummary::source).containsExactly(b);
 		assertThat(s.status()).isEqualTo(RunStatus.DONE);
+	}
+
+	@Test
+	void stepFailureOnASkippedSourceKeepsItSkipped() throws Exception {
+		String src = unique("skip");
+		SourceConnector skipping = new SourceConnector() {
+			public String id() {
+				return src;
+			}
+
+			public Discovery discover(Instant since) {
+				return Discovery.skipped("min interval");
+			}
+		};
+		var factory = new org.springframework.beans.factory.support.StaticListableBeanFactory();
+		factory.addBean("failingStep", (RunStep) (runId, counts, progress) -> {
+			throw new IllegalStateException("db blip");
+		});
+		RunSummary s = new IngestionRunService(new SourceRegistry(List.of(skipping)), store, runs,
+				factory.getBeanProvider(RunStep.class), Clock.systemUTC())
+			.start(Trigger.MANUAL, List.of())
+			.completion()
+			.get(30, TimeUnit.SECONDS);
+		assertThat(s.status()).isEqualTo(RunStatus.DONE);
+		assertThat(row(s, src).error()).startsWith("skipped: min interval").contains("db blip");
 	}
 
 	@Test

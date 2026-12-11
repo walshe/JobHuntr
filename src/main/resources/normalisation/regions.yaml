@@ -1,0 +1,106 @@
+# Region tokens → ISO 3166-1 alpha-2 countries (design D8). A token may list other tokens.
+# Used to decide eligibility: a candidate in country C may apply if C is inside an allowed region.
+EU: [AT, BE, BG, HR, CY, CZ, DK, EE, FI, FR, DE, GR, HU, IE, IT, LV, LT, LU, MT, NL, PL, PT, RO, SK, SI, ES, SE]
+EEA: [EU, IS, LI, NO]
+EMEA:
+  - EEA
+  # rest of Europe
+  - GB
+  - CH
+  - AL
+  - AD
+  - AM
+  - AZ
+  - BA
+  - BY
+  - FO
+  - GE
+  - GI
+  - GG
+  - IM
+  - JE
+  - XK
+  - MD
+  - MC
+  - ME
+  - MK
+  - RU
+  - SM
+  - RS
+  - TR
+  - UA
+  - VA
+  # Middle East
+  - AE
+  - BH
+  - IL
+  - IQ
+  - IR
+  - JO
+  - KW
+  - LB
+  - OM
+  - PS
+  - QA
+  - SA
+  - SY
+  - YE
+  # Africa
+  - DZ
+  - AO
+  - BJ
+  - BW
+  - BF
+  - BI
+  - CM
+  - CV
+  - CF
+  - TD
+  - KM
+  - CD
+  - CG
+  - CI
+  - DJ
+  - EG
+  - GQ
+  - ER
+  - SZ
+  - ET
+  - GA
+  - GM
+  - GH
+  - GN
+  - GW
+  - KE
+  - LS
+  - LR
+  - LY
+  - MG
+  - MW
+  - ML
+  - MR
+  - MU
+  - MA
+  - MZ
+  - NA
+  - NE
+  - NG
+  - RW
+  - ST
+  - SN
+  - SC
+  - SL
+  - SO
+  - ZA
+  - SS
+  - SD
+  - TZ
+  - TG
+  - TN
+  - UG
+  - ZM
+  - ZW
+NORTH_AMERICA: [US, CA, MX]
+LATAM: [MX, GT, BZ, SV, HN, NI, CR, PA, CU, DO, HT, PR, CO, VE, EC, PE, BO, BR, PY, UY, AR, CL]
+AMERICAS: [NORTH_AMERICA, LATAM, JM, TT, BS, BB, GY, SR, BM, GL]
+APAC: [AU, NZ, JP, KR, CN, HK, TW, SG, MY, TH, VN, PH, ID, IN, PK, BD, LK, NP, MM, KH, LA, MN, BN, FJ, PG, MO, MV, BT, TL]

@@ -40,14 +40,14 @@
 
 ## 6. Posting extraction
 
-- [ ] 6.1 Productionise the extraction record (incl. work_mode), prompt (versioned; apply the prompt v2 notes in design D4) and HTML-to-text cleaning from the spike
-- [ ] 6.2 Implement validation + single retry with the error fed back, and marking of extraction_failed / skipped; refuse to extract (clear error, documents stay PENDING) when `ExtractionConfigCheck.apiKeyConfigured()` is false
-- [ ] 6.3 Implement rate normalisation (period rules, static FX table config, rate_confidence)
-- [ ] 6.4 Implement skill alias table (config) and region token → country map
-- [ ] 6.5 Wire the local ONNX embedding model and embed title+company+summary+skills
-- [ ] 6.6 Implement upsert of postings preserving id, status, history and first_seen_at on re-extraction
-- [ ] 6.7 Implement re-extraction of documents with an outdated extractor_version (admin endpoint or startup flag)
-- [ ] 6.8 Tests: normalisation unit tests (hourly, yearly, none), alias mapping, re-extraction preserves status
+- [x] 6.1 Productionise the extraction record (incl. work_mode), prompt (versioned; apply the prompt v2 notes in design D4) and HTML-to-text cleaning from the spike
+- [x] 6.2 Implement validation + single retry with the error fed back, and marking of extraction_failed / skipped; refuse to extract (clear error, documents stay PENDING) when `ExtractionConfigCheck.apiKeyConfigured()` is false
+- [x] 6.3 Implement rate normalisation (period rules, static FX table config, rate_confidence)
+- [x] 6.4 Implement skill alias table (config) and region token → country map
+- [x] 6.5 Wire the local ONNX embedding model and embed title+company+summary+skills
+- [x] 6.6 Implement upsert of postings preserving id, status, history and first_seen_at on re-extraction
+- [x] 6.7 Implement re-extraction of documents with an outdated extractor_version (admin endpoint or startup flag)
+- [x] 6.8 Tests: normalisation unit tests (hourly, yearly, none), alias mapping, re-extraction preserves status
 
 ## 7. Job store queries and status
 

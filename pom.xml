@@ -43,6 +43,22 @@
 			<groupId>org.springframework.ai</groupId>
 			<artifactId>spring-ai-starter-model-openai</artifactId>
 		</dependency>
+		<!-- Model files + ONNX Runtime + DJL tokenizer only: embedding runs in LocalEmbedder. Spring AI's own
+		     TransformersEmbeddingModel pools through DJL's PyTorch engine, which has no Intel Mac build. -->
+		<dependency>
+			<groupId>org.springframework.ai</groupId>
+			<artifactId>spring-ai-transformers</artifactId>
+			<exclusions>
+				<exclusion>
+					<groupId>ai.djl.pytorch</groupId>
+					<artifactId>pytorch-engine</artifactId>
+				</exclusion>
+				<exclusion>
+					<groupId>ai.djl</groupId>
+					<artifactId>model-zoo</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-jdbc</artifactId>
@@ -100,9 +116,24 @@
 			<artifactId>testcontainers-postgresql</artifactId>
 			<scope>test</scope>
 		</dependency>
+		<!-- DJL's api jar pulls commons-compress without commons-lang3, and wins mediation over
+		     Testcontainers' copy; Testcontainers needs lang3. -->
+		<dependency>
+			<groupId>org.apache.commons</groupId>
+			<artifactId>commons-lang3</artifactId>
+			<scope>test</scope>
+		</dependency>
 	</dependencies>
 	<dependencyManagement>
 		<dependencies>
+			<!-- DJL tokenizers after 0.28.0 ship no native library for Intel Macs (osx-x86_64); 0.28.0 is
+			     the last that does. Spring AI's transformers embedding model only uses its stable
+			     HuggingFaceTokenizer API. Remove the pin when Intel Mac support is no longer needed. -->
+			<dependency>
+				<groupId>ai.djl.huggingface</groupId>
+				<artifactId>tokenizers</artifactId>
+				<version>0.28.0</version>
+			</dependency>
 			<dependency>
 				<groupId>org.springframework.ai</groupId>
 				<artifactId>spring-ai-bom</artifactId>

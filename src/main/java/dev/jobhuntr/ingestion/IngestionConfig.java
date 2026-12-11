@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(SourcesProperties.class)
+@EnableConfigurationProperties({ SourcesProperties.class, dev.jobhuntr.normalise.NormalisationProperties.class })
 @EnableScheduling
 class IngestionConfig {
 

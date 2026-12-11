@@ -70,6 +70,12 @@ Feeds that carry only a title or snippet are not enough for extraction. Fetching
 `spring.ai.openai.base-url=https://openrouter.ai/api/v1` (Spring AI 2.x uses the official OpenAI Java SDK, so the URL includes `/v1`), with the model set by `JOBHUNTR_EXTRACTION_MODEL` (default `anthropic/claude-haiku-5.5`; see spike 2 results below). Output is mapped to a Java record using Spring AI structured output (`BeanOutputConverter`, prompt-based format instructions) and validated. On a parse or validation failure there is one retry with the error fed back; after that the raw document is marked `extraction_failed`.
 *Alternatives:* native Anthropic starter (better Anthropic-specific features, but no easy model swapping); native JSON-schema `response_format` (support varies by model on OpenRouter). The extraction spike may switch to tool-calling-based extraction if prompt-based parsing proves unreliable.
 HTML is reduced to clean text before sending, to cut tokens.
+Failure handling (from the PR #4 review):
+- A failed *call* (rate limit, 5xx, timeout, after the SDK's own retries) leaves the document PENDING for the next run. Only an answer that is invalid twice marks it `extraction_failed`.
+- A missing API key is not a source error: documents stay PENDING and the run reports it as progress.
+- If the local embedding model can't load, extraction stops before any LLM call.
+- If re-extraction finds that a document is no longer a job, the existing posting is kept (it may carry the user's status and notes) and gets the warning `NOT_A_JOB: …`, which search can use to hide it.
+- Re-extraction never changes `first_seen_at` / `last_seen_at`: both come from the raw document's fetch history.
 
 **Spike 2 results (2026-12-11):** 32 real documents (15 HN incl. 2 non-jobs, 8 JobServe RSS, 9 Remotive), hand-labelled; prompt `extract-v1`; field accuracy counted only where a label exists (labels: `src/test/resources/fixtures/extraction/labels.json`, harness: `ExtractionSpikeTest`). Rate column uses the corrected label for `remotive-2091168`.
 
@@ -83,12 +89,13 @@ HTML is reduced to clean text before sending, to cut tokens.
 - **Prompt-based structured output is reliable** for Haiku, Luna and Sonnet (0 parse failures, 0 retries), so there's no need to switch to tool-calling extraction.
 - **Default: `anthropic/claude-haiku-5.5`.** It matches the reference on everything except two `work_mode=UNKNOWN` on Remotive and one `engagement=UNKNOWN`, all cautious misses rather than wrong values. GPT-6 Luna is equivalent and about 40% cheaper; its one eligibility miss (a "Remote with occasional travel, UK" contract → UNCLEAR, no regions) is more consequential. Switching is config-only. At expected volumes (tens to a few hundred new documents a day) either costs cents a day.
 - **DeepSeek V4 Flash is rejected for now:** it's a reasoning model, and on 3 documents it used the whole `max_tokens` (1500) on reasoning, returning empty content even after the retry (9% > 5% threshold). It might work with reasoning disabled or a bigger budget, but there's no reason to prefer it.
-- **Prompt v2 notes (task 6.1):** tell the model that Remotive listings are remote by definition (fixes the `work_mode=UNKNOWN` misses); prefer the most specific rate in the body over summary fields (Remotive `salary` said "$25k–$35k" while the body said "$16.50/hour").
+- **Prompt v2 notes (task 6.1, applied in `extract-v2`):** tell the model that Remotive listings are remote by definition (fixes the `work_mode=UNKNOWN` misses); prefer the most specific rate in the body over summary fields (Remotive `salary` said "$25k–$35k" while the body said "$16.50/hour").
 - **OpenRouter batch:** `:batch` model variants (about half price) can't be called through `chat/completions`; they need OpenRouter's separate batch API. Possible later for scheduled runs, but not a drop-in.
 - **Account setup gotcha:** OpenRouter workspace guardrails can allowlist models, which gives a 404 "Model blocked by guardrail". The chosen model must be allowed in the workspace's *Model & provider access* guardrail; changes take about a minute to apply. README (task 9.1) should mention this.
 
 ### D5. Local embeddings (ONNX)
-Spring AI's transformers (ONNX) embedding model (e.g. all-MiniLM-L6-v2, 384 dims) stored in pgvector. Embedded text: title + company + summary + skills.
+all-MiniLM-L6-v2 (384 dims), run locally and stored in pgvector. Embedded text: title + company + summary + skills.
+**Implementation (task 6.5):** Spring AI's `TransformersEmbeddingModel` can't run on an Intel Mac. It pools through DJL's PyTorch engine, and DJL ships no PyTorch, or tokenizer after 0.28.0, for osx-x86_64. So `LocalEmbedder` runs the model with ONNX Runtime directly, which supports Intel Macs, Apple Silicon and Linux. It mean-pools over the attention mask and L2-normalises, matching sentence-transformers' output. It uses only the `spring-ai-transformers` module (tokenizer file and ONNX Runtime) with the PyTorch engine excluded, and pins `ai.djl.huggingface:tokenizers` to 0.28.0, the last release with an Intel Mac native library. The jar holds only a Git LFS pointer for `model.onnx`, so the model (~90 MB) is downloaded once on first use into `~/.cache/jobhuntr` (`jobhuntr.embedding.cache-dir`) and checked against the SHA-256 in that pointer. Embedding itself makes no network calls.
 *Alternative:* remote embeddings. Rejected for v1: cost, an extra dependency, and uncertain availability on OpenRouter. Local is deterministic and offline.
 
 How embeddings fit with the LLMs:
@@ -105,7 +112,7 @@ How embeddings fit with the LLMs:
 Short prefixed ids (`jp_`, `run_`) make it easy for agents to spot ids and correct their own mistakes.
 
 ### D7. USD/day normalisation
-`usd_day_est` is derived from rate and period using fixed conversion rules: hourly × 8, monthly ÷ 21, yearly ÷ 220. Currency is converted with a static configurable FX table (no live FX in v1). `rate_confidence` ∈ {STATED, INFERRED, NONE}.
+`usd_day_est` is derived from rate and period using fixed conversion rules: hourly × 8, weekly ÷ 5, monthly ÷ 21, yearly ÷ 220. A currency missing from the FX table gives no estimate and an extraction warning. The FX table (`jobhuntr.normalisation.usd-per.<CODE>`), skill alias table (`normalisation/skill-aliases.yaml`) and region table (`normalisation/regions.yaml`, tokens may include other tokens) are all config. `posted_at` comes from source metadata (Remotive `publication_date`, RSS `pubDate`); it is null for HN comments, where `first_seen_at` serves for recency. Currency is converted with a static configurable FX table (no live FX in v1). `rate_confidence` ∈ {STATED, INFERRED, NONE}.
 
 ### D8. Eligibility filtering
 `work_mode` ∈ {REMOTE, HYBRID, ONSITE, UNKNOWN} says *whether* the job is remote (added after spike 2: all 8 JobServe samples were hybrid UK roles, which `remote_scope` alone would have shown as eligible to anyone in the UK). `search_jobs` filters on `work_modes`, defaulting to the profile's `work_modes` (default [REMOTE]); UNKNOWN is included only with `include_unclear`. For HYBRID/ONSITE postings, `allowed_regions` holds the office country, so eligibility below still applies when a user opts in to them.

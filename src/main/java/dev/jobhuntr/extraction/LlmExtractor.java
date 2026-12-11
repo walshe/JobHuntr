@@ -16,13 +16,14 @@ import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
 /**
- * Draft LLM extractor (spike 2): prompt-based structured output via BeanOutputConverter, validation,
- * and one retry with the error fed back (design D4).
+ * LLM extractor (design D4): prompt-based structured output via BeanOutputConverter, validation, and
+ * one retry with the error fed back. The model comes from {@code spring.ai.openai.chat.options.model}
+ * (env JOBHUNTR_EXTRACTION_MODEL).
  */
 @Component
-public class LlmExtractor {
+public class LlmExtractor implements Extractor {
 
-	public static final String PROMPT_VERSION = "extract-v1";
+	public static final String PROMPT_VERSION = "extract-v2";
 
 	private static final int MAX_INPUT_CHARS = 12_000;
 
@@ -32,14 +33,38 @@ public class LlmExtractor {
 
 	private final BeanOutputConverter<ExtractedPosting> converter = new BeanOutputConverter<>(ExtractedPosting.class);
 
+	private final String model;
+
 	public LlmExtractor(ChatClient.Builder builder,
-			@Value("classpath:prompts/" + PROMPT_VERSION + ".st") Resource prompt) throws java.io.IOException {
+			@Value("classpath:prompts/" + PROMPT_VERSION + ".st") Resource prompt,
+			@Value("${spring.ai.openai.chat.options.model}") String model) throws java.io.IOException {
 		this.chat = builder.build();
 		this.systemTemplate = prompt.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+		this.model = model;
 	}
 
+	@Override
+	public String version() {
+		return PROMPT_VERSION + "/" + model;
+	}
+
+	@Override
+	public Outcome extract(RawDocument doc) {
+		return extract(doc, model);
+	}
+
+	/**
+	 * @param retryable the call itself failed (rate limit, server error, timeout, network): worth trying
+	 * again in a later run, unlike an answer that was invalid twice
+	 */
 	public record Outcome(ExtractedPosting posting, int attempts, String error, long promptTokens,
-			long completionTokens, long millis) {
+			long completionTokens, long millis, boolean retryable) {
+
+		public Outcome(ExtractedPosting posting, int attempts, String error, long promptTokens, long completionTokens,
+				long millis) {
+			this(posting, attempts, error, promptTokens, completionTokens, millis, false);
+		}
+
 		public boolean ok() {
 			return posting != null;
 		}
@@ -61,13 +86,21 @@ public class LlmExtractor {
 			String userMsg = (error == null) ? user
 					: user + "\n\nYour previous answer was invalid: " + error
 							+ "\nReturn only the corrected JSON object.";
+			ChatResponse resp;
 			try {
-				ChatResponse resp = chat.prompt()
+				resp = chat.prompt()
 					.system(system)
 					.user(userMsg)
 					.options(OpenAiChatOptions.builder().model(model).temperature(0.0).maxTokens(1500))
 					.call()
 					.chatResponse();
+			}
+			catch (RuntimeException e) {
+				// The request failed (the SDK has already retried transient HTTP errors): try in a later run.
+				return new Outcome(null, attempt, "LLM call failed: " + e.getClass().getSimpleName() + ": "
+						+ abbreviate(String.valueOf(e.getMessage()), 300), in, out, System.currentTimeMillis() - start, true);
+			}
+			try {
 				Usage usage = resp.getMetadata().getUsage();
 				if (usage != null) {
 					in += nz(usage.getPromptTokens());
@@ -104,6 +137,8 @@ public class LlmExtractor {
 		if (p.rateMin() != null && p.rateMax() != null && p.rateMin() > p.rateMax()) problems.add("rateMin > rateMax");
 		boolean hasRate = p.rateMin() != null || p.rateMax() != null;
 		if (hasRate && (p.currency() == null || p.ratePeriod() == null)) problems.add("a rate needs currency and ratePeriod");
+		if (p.title() == null || p.title().isBlank()) problems.add("title is required");
+		if (p.currency() != null && !p.currency().matches("[A-Za-z]{3}")) problems.add("currency must be an ISO 4217 code");
 		if (p.summary() != null && p.summary().length() > 200) problems.add("summary longer than 200 characters");
 		return problems;
 	}

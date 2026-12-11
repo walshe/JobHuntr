@@ -195,8 +195,22 @@ public class IngestionRunService {
 			Instant since = runs.lastSuccess(source.id()).orElse(null);
 			Discovery d = source.discover(since);
 			if (d.skipped() != null) {
-				counts.error = "skipped: " + d.skipped();
-				progress.accept(source.id() + ": " + counts.error);
+				progress.accept(source.id() + ": skipped: " + d.skipped());
+				// Documents already queued (e.g. for re-extraction) are still processed. A failure here
+				// doesn't turn the skip into a source failure.
+				try {
+					for (RunStep step : steps.orderedStream().toList()) {
+						for (String p : step.afterFetch(run.runId, counts, progress)) {
+							moreProblems += add(problems, p);
+						}
+					}
+				}
+				catch (RuntimeException e) {
+					log.warn("Post-fetch step failed for skipped source {} in run {}", source.id(), run.runId, e);
+					moreProblems += add(problems, e.getClass().getSimpleName() + ": " + e.getMessage());
+				}
+				counts.error = "skipped: " + d.skipped() + (problems.isEmpty() ? "" : "; " + String.join("; ", problems))
+						+ (moreProblems > 0 ? "; (+" + moreProblems + " more)" : "");
 				return counts;
 			}
 			for (String e : d.errors()) {
@@ -221,7 +235,11 @@ public class IngestionRunService {
 					progress.accept(source.id() + ": " + (i + 1) + "/" + n + " fetched");
 				}
 			}
-			steps.orderedStream().forEach(step -> step.afterFetch(run.runId, counts, progress));
+			for (RunStep step : steps.orderedStream().toList()) {
+				for (String p : step.afterFetch(run.runId, counts, progress)) {
+					moreProblems += add(problems, p);
+				}
+			}
 		}
 		catch (RuntimeException e) {
 			log.warn("Source {} failed in run {}", source.id(), run.runId, e);
