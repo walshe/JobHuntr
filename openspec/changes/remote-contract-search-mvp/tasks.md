@@ -15,10 +15,10 @@
 
 ## 3. Infrastructure and schema
 
-- [ ] 3.1 Add docker-compose with Postgres + pgvector, and Spring datasource configuration
-- [ ] 3.2 Add Flyway V1 migration: raw_document, job_posting (with vector(384)), job_status_event, ingestion_run, ingestion_run_source, plus indexes (unique source+source_ref, status, work_mode, first_seen_at, usd_day_est, GIN on skills/allowed_regions, vector index)
-- [ ] 3.3 Add id generators for `jp_xxxxxx` and `run_<n>`
-- [ ] 3.4 Set up Testcontainers (pgvector image) for integration tests
+- [x] 3.1 Add docker-compose with Postgres + pgvector, and Spring datasource configuration
+- [x] 3.2 Add Flyway V1 migration: raw_document, job_posting (with vector(384)), job_status_event, ingestion_run, ingestion_run_source, plus indexes (unique source+source_ref, status, work_mode, first_seen_at, usd_day_est, GIN on skills/allowed_regions, vector index)
+- [x] 3.3 Add id generators for `jp_xxxxxx` and `run_<n>`
+- [x] 3.4 Set up Testcontainers (pgvector image) for integration tests
 
 ## 4. Candidate profile
 
@@ -41,7 +41,7 @@
 ## 6. Posting extraction
 
 - [ ] 6.1 Productionise the extraction record (incl. work_mode), prompt (versioned; apply the prompt v2 notes in design D4) and HTML-to-text cleaning from the spike
-- [ ] 6.2 Implement validation + single retry with the error fed back, and marking of extraction_failed / skipped
+- [ ] 6.2 Implement validation + single retry with the error fed back, and marking of extraction_failed / skipped; refuse to extract (clear error, documents stay PENDING) when `ExtractionConfigCheck.apiKeyConfigured()` is false
 - [ ] 6.3 Implement rate normalisation (period rules, static FX table config, rate_confidence)
 - [ ] 6.4 Implement skill alias table (config) and region token → country map
 - [ ] 6.5 Wire the local ONNX embedding model and embed title+company+summary+skills
