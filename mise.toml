@@ -1,0 +1,9 @@
+# Pins the toolchain for this project. Maven is pinned separately via the
+# Maven Wrapper (./mvnw), so the build also works without mise.
+[tools]
+java = "temurin-21"
+node = "24"   # for `npx mcp-remote` (Claude Desktop bridge)
+
+[env]
+# Loads local secrets/config (gitignored). Copy .env.example to .env.
+_.file = ".env"

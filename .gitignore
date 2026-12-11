@@ -1,6 +1,7 @@
 # Local config & secrets
 .env
 .env.*
+!.env.example
 profile.yaml
 .claude/settings.local.json
 
