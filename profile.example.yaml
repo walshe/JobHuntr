@@ -1,0 +1,31 @@
+# JobHuntr candidate profile. Copy to profile.yaml (gitignored) and edit.
+# Edits apply on the next request; no restart needed. Fields that set search defaults can be
+# overridden per search, and the values applied are always echoed in search results.
+
+# Where you live and can legally work from (ISO 3166-1 alpha-2). Default for search eligibility.
+home_country: IE
+# IANA timezone, used to judge timezone-overlap requirements.
+timezone: Europe/Dublin
+
+# Minimum acceptable rate in USD per day (hourly x 8, monthly / 21, yearly / 220).
+# Postings with no stated rate are still shown unless a search sets include_unrated=false.
+min_rate_usd_day: 500
+
+# Engagement types to search by default: CONTRACT, FREELANCE, FIXED_TERM, PERMANENT, UNKNOWN.
+engagements: [CONTRACT, FREELANCE]
+
+# Work modes to search by default: REMOTE, HYBRID, ONSITE. Defaults to [REMOTE] if omitted.
+work_modes: [REMOTE]
+
+# Skills you want to use; triage favours postings that match these.
+core_skills: [java, spring boot, kafka, aws, postgres]
+
+# Things to steer away from when triaging (free text).
+avoid:
+  - crypto / web3
+  - roles needing security clearance
+
+# Anything else triage should weigh (free text).
+notes: >
+  Senior backend engineer. Prefer 3-12 month contracts with async-friendly teams;
+  happy with some overlap with US East.

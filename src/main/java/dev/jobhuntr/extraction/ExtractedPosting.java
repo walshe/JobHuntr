@@ -3,6 +3,8 @@ package dev.jobhuntr.extraction;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
+import dev.jobhuntr.domain.Engagement;
+import dev.jobhuntr.domain.WorkMode;
 
 /**
  * What the LLM returns for one raw document. Field descriptions end up in the JSON schema the
@@ -26,10 +28,6 @@ public record ExtractedPosting(
 		@JsonPropertyDescription("Up to 12 concrete technical skills, lowercase (e.g. java, spring boot, kafka).") List<String> skills,
 		@JsonPropertyDescription("One plain sentence, at most 200 characters, saying what the role is.") String summary,
 		@JsonPropertyDescription("Anything ambiguous or guessed, as short notes (e.g. 'engagement not stated'). Empty if none.") List<String> warnings) {
-
-	public enum Engagement { CONTRACT, FREELANCE, FIXED_TERM, PERMANENT, UNKNOWN }
-
-	public enum WorkMode { REMOTE, HYBRID, ONSITE, UNKNOWN }
 
 	public enum RatePeriod { HOUR, DAY, WEEK, MONTH, YEAR }
 
