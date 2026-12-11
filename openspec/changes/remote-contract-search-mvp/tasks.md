@@ -34,7 +34,7 @@
 - [ ] 5.4 Implement HN connector: locate current and previous month's hiring and freelancer threads via Algolia, one raw document per top-level comment, skip SEEKING WORK posts
 - [ ] 5.4a Implement the generic RSS connector: config-defined sources (id → feed URLs, env-var substitution), one raw document per item, source_ref = guid (else link), item-level content hash, per-feed error capture within a source
 - [ ] 5.4b Add a JobServe saved-search feed as the first RSS source; check that items carry a full description and a stable guid, and record findings in design.md
-- [ ] 5.5 Implement the ingestion run service: single-run lock, per-source isolation and counts, run/run_source persistence, progress callback hook
+- [ ] 5.5 Implement the ingestion run service: single-run lock, per-source isolation and counts, run/run_source persistence, in-process progress events that a waiting caller can subscribe to
 - [ ] 5.6 Add the scheduled trigger (configurable cron, default every 6h)
 - [ ] 5.7 Tests for connectors (recorded HTTP fixtures), change detection and run concurrency behaviour, including RSS: duplicate guid across feeds, missing guid, empty feed, one feed failing
 
@@ -62,7 +62,7 @@
 - [ ] 8.2 Implement `search_jobs` with profile defaults, duration parsing for first_seen_after, applied_filters (with origin) and compact rows
 - [ ] 8.3 Implement `get_job` with description truncation, listings, history and extraction info
 - [ ] 8.4 Implement `set_job_status` (bulk, idempotent)
-- [ ] 8.5 Implement `refresh_sources` (async, already_running, source validation, progress notifications) and `get_run`
+- [ ] 8.5 Implement `refresh_sources` (async, already_running, source validation, `wait`/`wait_timeout_seconds` with progress streamed only while waiting, attach-to-running-run) and `get_run`
 - [ ] 8.6 Implement resources `profile://me`, `job://{id}` (markdown) and `sources://status`
 - [ ] 8.7 Implement the `triage_new` prompt (embedded profile, limit, autoapply)
 - [ ] 8.8 Write tool descriptions for agents (enum values, defaults, "since" semantics, id format)

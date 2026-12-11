@@ -98,8 +98,16 @@ The profile is a YAML file at a configured path (default `./profile.yaml`), relo
 ### D10. MCP transport and tool design
 Spring AI MCP server starter (WebMVC, streamable HTTP) at `/mcp`, with `server.address=127.0.0.1`. Tools, resources and prompts are declared with Spring AI MCP annotations. Each tool has a group (read/write/trigger) recorded in code and MCP annotations (`readOnlyHint`, `idempotentHint`, `destructiveHint=false`). Results are JSON text. Errors are tool results with `isError=true` and a message that says what to do next. Claude Desktop uses `npx mcp-remote http://127.0.0.1:8080/mcp`.
 
-### D11. Async runs with progress
-`refresh_sources` starts a run on a single-thread executor and returns `run_id` immediately. If the client supplied a progress token, progress notifications are sent. Only one run executes at a time; a second request while one is running returns the existing `run_id` (`already_running: true`). The scheduler uses the same path (`trigger=SCHEDULED`) at a configurable cron (default every 6h).
+### D11. Async runs; progress only while the caller waits
+Runs execute on a single-thread executor. Only one run executes at a time; a second request while one is running attaches to the existing run (`already_running: true`). The scheduler uses the same path (`trigger=SCHEDULED`) at a configurable cron (default every 6h).
+
+MCP progress notifications belong to an open request (found in spike 1), so `refresh_sources` takes a `wait` flag:
+- `wait=false` (default): returns `{run_id, status: RUNNING, already_running}` immediately; the client polls `get_run`.
+- `wait=true`: the call stays open while the run executes. If the client supplied a progress token, per-source progress is streamed (e.g. "remotive: 40/120 fetched", "extracting 12/37"). The call returns the finished run summary (same shape as `get_run`). If the run exceeds `wait_timeout_seconds` (default 300, max 600), it returns `status: RUNNING` and the `run_id`, and the run carries on in the background.
+- Waiting on an already-running run (`already_running: true`, `wait=true`) streams that run's remaining progress.
+
+The run service publishes progress events to an in-process listener; a waiting tool call subscribes for the run's lifetime and turns events into `notifications/progress`. Runs never depend on a client being connected.
+*Alternative:* poll-only (no progress). Rejected: progress during a manual refresh is the main way to see that ingestion is alive, and it exercises the MCP progress feature this project is meant to learn.
 
 ### D12. `triage_new` embeds the profile
 **What it is:** an inbox-sorting workflow, not a fetch. Jobs arrive via `refresh_sources` or the schedule and land as status NEW, meaning not yet reviewed. Running `/triage_new` has Claude go through those NEW jobs and propose SHORTLIST, DISMISS or LEAVE for each, show a table, and update statuses once you confirm. "Triage" means fast sorting by priority, as in an emergency room. It's an MCP *prompt* rather than a tool because it's a multi-step workflow driven by Claude's judgement: the server only supplies the instructions and the profile, and Claude does the reasoning and tool calls.
@@ -143,5 +151,5 @@ Greenfield; no migration. Schema managed by Flyway from V1. Rollback = drop the 
     }
     ```
   - Spring AI 2.1 also offers `protocol=STATELESS` and `MODERN` (a newer MCP revision); STREAMABLE is kept for client compatibility.
-- **D11 conflict found in spike 1:** progress notifications belong to an open request, so they can't be sent once `refresh_sources` has returned its `run_id`. Options: (a) `refresh_sources` takes a `wait` flag: when true it stays open and streams progress until the run finishes (or a timeout, then returns `RUNNING` + `run_id`); when false it returns immediately and the client polls `get_run`. (b) Drop progress from `refresh_sources` and rely on `get_run` polling only. Recommended: (a). Decision pending; update D11 and the refresh_sources requirement once chosen.
+- ~~D11 conflict found in spike 1 (progress after the call returns).~~ **Resolved 2026-12-11:** option (a), a `wait` flag; see D11.
 - Remotive category set to ingest (default: software-dev, devops-sysadmin, data).

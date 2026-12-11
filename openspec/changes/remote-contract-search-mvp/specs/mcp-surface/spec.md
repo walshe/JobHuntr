@@ -83,11 +83,19 @@ The tool SHALL accept `ids` (string[], 1–50, required), `status` (enum, requir
 - **THEN** the second call SHALL report all ids as unchanged and create no status events
 
 ### Requirement: refresh_sources tool
-The tool SHALL accept `sources` (string[], optional, default all enabled sources) and SHALL start an ingestion run asynchronously, returning {run_id, status, already_running} without waiting for completion. When the client supplied a progress token, the server SHALL send progress notifications during the run describing per-source fetch and extraction progress.
+The tool SHALL accept `sources` (string[], optional, default all enabled sources), `wait` (bool, optional, default false) and `wait_timeout_seconds` (int 1–600, optional, default 300), and SHALL start an ingestion run asynchronously. When `wait` is false it SHALL return {run_id, status, already_running} without waiting for completion. When `wait` is true it SHALL keep the call open until the run finishes or the timeout elapses, SHALL send progress notifications describing per-source fetch and extraction progress if the client supplied a progress token, and SHALL return the run summary in the get_run shape plus `already_running`; on timeout it SHALL return status RUNNING with the run_id, and the run SHALL continue. When a run is already in progress the tool SHALL NOT start another; it SHALL return that run's id with already_running true, and with `wait` true SHALL wait on and report progress for that run. Progress notifications SHALL NOT be sent after the tool call has returned.
 
 #### Scenario: Start run
-- **WHEN** refresh_sources is called with no run in progress
+- **WHEN** refresh_sources is called with no run in progress and wait false
 - **THEN** it SHALL return a new run_id with status RUNNING and already_running false
+
+#### Scenario: Wait with progress
+- **WHEN** refresh_sources is called with wait true and a progress token, and the run finishes within the timeout
+- **THEN** the client SHALL receive progress notifications during the call, and the result SHALL have status DONE or FAILED with per-source counts
+
+#### Scenario: Wait times out
+- **WHEN** refresh_sources is called with wait true and wait_timeout_seconds 5, and the run takes longer
+- **THEN** the result SHALL have status RUNNING and the run_id, and the run SHALL continue to completion in the background
 
 #### Scenario: Unknown source
 - **WHEN** refresh_sources is called with sources ["monster"]
