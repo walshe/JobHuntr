@@ -34,8 +34,9 @@ The tool SHALL accept:
 - `query` (string, optional): semantic text.
 - `skills` (string[], optional): any-of, normalised through the alias table.
 - `engagement` (enum[], optional): default profile.engagements.
+- `work_modes` (enum[] of REMOTE|HYBRID|ONSITE, optional): default profile.work_modes, else [REMOTE].
 - `eligible_for` (ISO country, optional): default profile.home_country.
-- `include_unclear` (bool, optional): default true.
+- `include_unclear` (bool, optional): default true; includes postings whose remote scope is UNCLEAR or whose work mode is UNKNOWN.
 - `min_rate_usd_day` (int, optional): default profile.min_rate_usd_day.
 - `include_unrated` (bool, optional): default true.
 - `status` (enum[], optional): default all statuses except DISMISSED.
@@ -46,7 +47,7 @@ The tool SHALL accept:
 
 It SHALL return a JSON object with:
 - `applied_filters`: every filter actually applied, including defaults and their origin (argument or profile);
-- `results`: rows of {id, title, company, engagement, rate {text, usd_day_est, confidence}, remote {scope, regions, tz}, skills (at most 6), summary, first_seen (date), status, listings (count, 1 in this version)};
+- `results`: rows of {id, title, company, engagement, rate {text, usd_day_est, confidence}, remote {mode, scope, regions, tz}, skills (at most 6), summary, first_seen (date), status, listings (count, 1 in this version)};
 - `next_cursor` (null when no more results);
 - `total_estimate`.
 
@@ -54,7 +55,7 @@ Rows SHALL NOT include the full description.
 
 #### Scenario: Defaults applied and echoed
 - **WHEN** search_jobs is called with no arguments and the profile has home_country IE, min_rate_usd_day 500, engagements [CONTRACT, FREELANCE]
-- **THEN** applied_filters SHALL show eligible_for IE, min_rate_usd_day 500 and engagement [CONTRACT, FREELANCE], each with origin "profile", plus status excluding DISMISSED
+- **THEN** applied_filters SHALL show eligible_for IE, min_rate_usd_day 500, engagement [CONTRACT, FREELANCE] and work_modes [REMOTE], each with origin "profile", plus status excluding DISMISSED
 
 #### Scenario: Relative recency
 - **WHEN** search_jobs is called with first_seen_after "7d"

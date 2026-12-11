@@ -16,7 +16,7 @@
 ## 3. Infrastructure and schema
 
 - [ ] 3.1 Add docker-compose with Postgres + pgvector, and Spring datasource configuration
-- [ ] 3.2 Add Flyway V1 migration: raw_document, job_posting (with vector(384)), job_status_event, ingestion_run, ingestion_run_source, plus indexes (unique source+source_ref, status, first_seen_at, usd_day_est, GIN on skills/allowed_regions, vector index)
+- [ ] 3.2 Add Flyway V1 migration: raw_document, job_posting (with vector(384)), job_status_event, ingestion_run, ingestion_run_source, plus indexes (unique source+source_ref, status, work_mode, first_seen_at, usd_day_est, GIN on skills/allowed_regions, vector index)
 - [ ] 3.3 Add id generators for `jp_xxxxxx` and `run_<n>`
 - [ ] 3.4 Set up Testcontainers (pgvector image) for integration tests
 
@@ -31,7 +31,7 @@
 - [ ] 5.1 Define SourceConnector, ListingRef, RawDocument; config-driven enable/disable
 - [ ] 5.2 Implement raw document storage with content-hash change detection (unchanged → touch last_seen; changed → queue extraction)
 - [ ] 5.3 Implement Remotive connector with configurable categories
-- [ ] 5.4 Implement HN connector: locate current and previous month's hiring and freelancer threads via Algolia, one raw document per top-level comment, skip SEEKING WORK posts
+- [ ] 5.4 Implement HN connector: locate current and previous month's "Who is hiring?" threads via Algolia by title, one raw document per top-level comment (no Freelancer threads)
 - [ ] 5.4a Implement the generic RSS connector: config-defined sources (id → feed URLs, env-var substitution), one raw document per item, source_ref = guid (else link), item-level content hash, per-feed error capture within a source
 - [ ] 5.4b Add a JobServe saved-search feed as the first RSS source; check that items carry a full description and a stable guid, and record findings in design.md
 - [ ] 5.5 Implement the ingestion run service: single-run lock, per-source isolation and counts, run/run_source persistence, in-process progress events that a waiting caller can subscribe to
@@ -40,7 +40,7 @@
 
 ## 6. Posting extraction
 
-- [ ] 6.1 Productionise the extraction record, prompt (versioned) and HTML-to-text cleaning from the spike
+- [ ] 6.1 Productionise the extraction record (incl. work_mode), prompt (versioned; apply the prompt v2 notes in design D4) and HTML-to-text cleaning from the spike
 - [ ] 6.2 Implement validation + single retry with the error fed back, and marking of extraction_failed / skipped
 - [ ] 6.3 Implement rate normalisation (period rules, static FX table config, rate_confidence)
 - [ ] 6.4 Implement skill alias table (config) and region token → country map
@@ -51,7 +51,7 @@
 
 ## 7. Job store queries and status
 
-- [ ] 7.1 Implement the query builder: engagement, eligibility (country/region map, include_unclear), min rate with include_unrated, status, skills any-of, first_seen_after
+- [ ] 7.1 Implement the query builder: engagement, work modes, eligibility (country/region map, include_unclear), min rate with include_unrated, status, skills any-of, first_seen_after
 - [ ] 7.2 Implement semantic search via pgvector combined with filters; sorts relevance/newest/rate; cursor pagination
 - [ ] 7.3 Implement status change service with events, no-op on same status, bulk semantics (updated/unchanged/not_found)
 - [ ] 7.4 Integration tests covering the job-store spec scenarios (eligibility, unrated inclusion, pagination stability, status no-op)

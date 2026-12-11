@@ -97,7 +97,7 @@ How embeddings fit with the LLMs:
 
 ### D6. Data model (Postgres, Flyway)
 - `raw_document(id, source, source_ref, url, fetched_at, content_hash, content_type, body, extraction_state, extractor_version, error)`, unique `(source, source_ref)`.
-- `job_posting(id text 'jp_xxxxxx', raw_document_id, source, source_ref, url, title, company, engagement, rate_text, rate_min, rate_max, currency, rate_period, usd_day_est, rate_confidence, remote_scope, allowed_regions text[], tz_overlap, skills text[], summary, description, posted_at, first_seen_at, last_seen_at, status, attributes jsonb, extraction_warnings text[], extractor_version, embedding vector(384))`.
+- `job_posting(id text 'jp_xxxxxx', raw_document_id, source, source_ref, url, title, company, engagement, rate_text, rate_min, rate_max, currency, rate_period, usd_day_est, rate_confidence, work_mode, remote_scope, allowed_regions text[], tz_overlap, skills text[], summary, description, posted_at, first_seen_at, last_seen_at, status, attributes jsonb, extraction_warnings text[], extractor_version, embedding vector(384))`.
 - `job_status_event(id, job_id, status, note, at)`.
 - `ingestion_run(id 'run_n', started_at, finished_at, status, trigger)` + `ingestion_run_source(run_id, source, fetched, unchanged, extracted, new_jobs, failed, error)`.
 Short prefixed ids (`jp_`, `run_`) make it easy for agents to spot ids and correct their own mistakes.
@@ -106,7 +106,8 @@ Short prefixed ids (`jp_`, `run_`) make it easy for agents to spot ids and corre
 `usd_day_est` is derived from rate and period using fixed conversion rules: hourly × 8, monthly ÷ 21, yearly ÷ 220. Currency is converted with a static configurable FX table (no live FX in v1). `rate_confidence` ∈ {STATED, INFERRED, NONE}.
 
 ### D8. Eligibility filtering
-`remote_scope` ∈ {WORLDWIDE, REGION_RESTRICTED, TIMEZONE_RESTRICTED, UNCLEAR}. `allowed_regions` holds ISO country codes plus region tokens (EU, EEA, EMEA, AMERICAS, APAC, LATAM, US, UK…). A static region→countries map decides whether a country is eligible. A posting is eligible for country C if it is WORLDWIDE; or REGION_RESTRICTED with C in an allowed region; or TIMEZONE_RESTRICTED (v1 treats these as eligible but flagged; a timezone-overlap computation is deferred); or UNCLEAR when `include_unclear` is set.
+`work_mode` ∈ {REMOTE, HYBRID, ONSITE, UNKNOWN} says *whether* the job is remote (added after spike 2: all 8 JobServe samples were hybrid UK roles, which `remote_scope` alone would have shown as eligible to anyone in the UK). `search_jobs` filters on `work_modes`, defaulting to the profile's `work_modes` (default [REMOTE]); UNKNOWN is included only with `include_unclear`. For HYBRID/ONSITE postings, `allowed_regions` holds the office country, so eligibility below still applies when a user opts in to them.
+`remote_scope` ∈ {WORLDWIDE, REGION_RESTRICTED, TIMEZONE_RESTRICTED, UNCLEAR} says *who* may work remotely. `allowed_regions` holds ISO country codes plus region tokens (EU, EEA, EMEA, AMERICAS, APAC, LATAM, US, UK…). A static region→countries map decides whether a country is eligible. A posting is eligible for country C if it is WORLDWIDE; or REGION_RESTRICTED with C in an allowed region; or TIMEZONE_RESTRICTED (v1 treats these as eligible but flagged; a timezone-overlap computation is deferred); or UNCLEAR when `include_unclear` is set.
 
 ### D9. Profile file supplies defaults; `applied_filters` echoed back
 The profile is a YAML file at a configured path (default `./profile.yaml`), reloaded on every request (it's tiny). `search_jobs` fills any omitted argument from the profile, and always returns `applied_filters` so the agent can see and explain hidden defaults.

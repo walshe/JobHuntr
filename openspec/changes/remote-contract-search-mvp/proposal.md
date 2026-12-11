@@ -5,9 +5,9 @@ Remote contract and freelance roles are spread across many boards, and their eli
 ## What Changes
 
 - New Java / Spring Boot / Spring AI application with Postgres + pgvector, run locally via docker-compose.
-- Source ingestion from Remotive (structured JSON API), Hacker News "Who is hiring?" / "Freelancer? Seeking freelancer?" threads (unstructured comments via the HN Algolia API), and a generic RSS connector so job-board feeds (e.g. JobServe saved-search feeds) can be added through configuration alone. Ingest is broad; all filtering happens at query time.
+- Source ingestion from Remotive (structured JSON API), Hacker News "Who is hiring?" threads (unstructured comments via the HN Algolia API), and a generic RSS connector so job-board feeds (e.g. JobServe saved-search feeds) can be added through configuration alone. Ingest is broad; all filtering happens at query time.
 - Raw fetched documents are stored unchanged (bronze) and keyed by content hash, so unchanged pages are never re-extracted and extraction can be re-run when prompts or models change.
-- LLM extraction via OpenRouter (Spring AI OpenAI-compatible starter) into a normalised `job_posting` record. First-class fields: engagement type, remote scope, allowed regions, timezone overlap, rate with a USD/day estimate and a confidence level. Embeddings are computed locally.
+- LLM extraction via OpenRouter (Spring AI OpenAI-compatible starter) into a normalised `job_posting` record. First-class fields: engagement type, work mode (remote / hybrid / on-site), remote scope, allowed regions, timezone overlap, rate with a USD/day estimate and a confidence level. Embeddings are computed locally.
 - Inbox-style status model for postings (NEW → SHORTLISTED → APPLIED → IN_PROCESS → OFFER, plus REJECTED / DISMISSED), with notes and history.
 - A candidate profile (a YAML file the user edits) supplies search defaults and triage judgement criteria.
 - MCP server over streamable HTTP bound to localhost, with:

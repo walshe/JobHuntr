@@ -23,7 +23,11 @@ Each posting SHALL have a status among NEW, SHORTLISTED, APPLIED, IN_PROCESS, OF
 - **THEN** its status and status history SHALL be unchanged
 
 ### Requirement: Filtered and semantic query
-The store SHALL support querying postings by: free-text semantic query (vector similarity), skills (any-of), engagement set, eligibility for a country, inclusion of UNCLEAR remote scope, minimum USD/day rate with optional inclusion of unrated postings, status set, and first_seen_at lower bound. It SHALL support sorting by relevance (only when a semantic query is given), newest first_seen_at, or highest usd_day_est, with cursor pagination.
+The store SHALL support querying postings by: free-text semantic query (vector similarity), skills (any-of), engagement set, work mode set, eligibility for a country, inclusion of UNCLEAR remote scope, minimum USD/day rate with optional inclusion of unrated postings, status set, and first_seen_at lower bound. It SHALL support sorting by relevance (only when a semantic query is given), newest first_seen_at, or highest usd_day_est, with cursor pagination.
+
+#### Scenario: Work mode filter
+- **WHEN** querying with work modes [REMOTE]
+- **THEN** results SHALL exclude HYBRID and ONSITE postings, and SHALL include UNKNOWN postings only when UNCLEAR inclusion is requested
 
 #### Scenario: Eligibility filter
 - **WHEN** querying with eligible country IE

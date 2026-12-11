@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: LLM extraction into normalised postings
-The system SHALL extract each queued raw document into a job posting using a configurable chat model accessed through OpenRouter. HTML SHALL be reduced to clean text before extraction. Extraction SHALL produce: title, company, engagement, rate text, rate min/max, currency, rate period, remote scope, allowed regions, timezone overlap text, skills, a summary of at most 200 characters, cleaned description, posted time, and extraction warnings.
+The system SHALL extract each queued raw document into a job posting using a configurable chat model accessed through OpenRouter. HTML SHALL be reduced to clean text before extraction. Extraction SHALL produce: title, company, engagement, work mode, rate text, rate min/max, currency, rate period, remote scope, allowed regions, timezone overlap text, skills, a summary of at most 200 characters, cleaned description, posted time, and extraction warnings.
 
 #### Scenario: Successful extraction
 - **WHEN** a raw document describing "Senior Java contractor, 6 months, €600/day, remote within EU" is extracted
@@ -17,6 +17,17 @@ Engagement SHALL be one of CONTRACT, FREELANCE, FIXED_TERM, PERMANENT, UNKNOWN.
 #### Scenario: Ambiguous engagement
 - **WHEN** a posting does not indicate whether the role is permanent or contract
 - **THEN** engagement SHALL be UNKNOWN and an extraction warning SHALL be recorded
+
+### Requirement: Work mode classification
+Work mode SHALL be one of REMOTE (the job can be done fully remotely; occasional travel allowed), HYBRID (regular office days required, or in person preferred with remote considered), ONSITE (in person only) or UNKNOWN (not stated). For HYBRID and ONSITE postings, allowed regions SHALL contain the office's country.
+
+#### Scenario: Hybrid contract
+- **WHEN** a posting says "Sheffield / Hybrid, 3 days per week onsite"
+- **THEN** work_mode SHALL be HYBRID and allowed_regions SHALL contain GB
+
+#### Scenario: Remote with occasional travel
+- **WHEN** a posting says "Location: Shrivenham, UK (Remote with occasional travel)"
+- **THEN** work_mode SHALL be REMOTE, remote_scope SHALL be REGION_RESTRICTED and allowed_regions SHALL contain GB
 
 ### Requirement: Remote scope classification
 Remote scope SHALL be one of WORLDWIDE, REGION_RESTRICTED, TIMEZONE_RESTRICTED, UNCLEAR. Allowed regions SHALL be expressed as ISO 3166-1 alpha-2 country codes and/or the region tokens EU, EEA, EMEA, AMERICAS, NORTH_AMERICA, LATAM, APAC.
