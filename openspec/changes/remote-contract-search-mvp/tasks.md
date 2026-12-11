@@ -10,8 +10,8 @@
 
 - [x] 2.1 Configure the Spring AI OpenAI starter with the OpenRouter base URL, API key from env, and a configurable model slug
 - [x] 2.2 Collect ~30 real samples (Remotive listings + HN comments + a few RSS items, e.g. JobServe) as fixtures under src/test/resources
-- [ ] 2.3 Implement a draft extraction record + prompt with BeanOutputConverter; run over the fixtures and measure parse failures, rate parsing accuracy and remote-scope accuracy
-- [ ] 2.4 Compare at least two models on the fixtures (quality, tokens, cost); choose a default and record it in design.md; switch to tool-calling extraction if prompt-based parsing fails >5%
+- [x] 2.3 Implement a draft extraction record + prompt with BeanOutputConverter; run over the fixtures and measure parse failures, rate parsing accuracy and remote-scope accuracy
+- [x] 2.4 Compare at least two models on the fixtures (quality, tokens, cost); choose a default and record it in design.md; switch to tool-calling extraction if prompt-based parsing fails >5%
 
 ## 3. Infrastructure and schema
 
@@ -70,5 +70,5 @@
 
 ## 9. End-to-end check and docs
 
-- [ ] 9.1 README: prerequisites, docker-compose up, OPENROUTER_API_KEY, profile setup, Claude Code and Claude Desktop (mcp-remote) configuration, including the explicit `env.PATH` for Desktop (see design.md spike 1 findings)
+- [ ] 9.1 README: prerequisites, docker-compose up, OPENROUTER_API_KEY, profile setup, Claude Code and Claude Desktop (mcp-remote) configuration, including the explicit `env.PATH` for Desktop (see design.md spike 1 findings) and the OpenRouter guardrail allowlist (design D4)
 - [ ] 9.2 Manual end-to-end: refresh_sources → get_run → search_jobs → /triage_new in Claude Code and Claude Desktop; fix issues found

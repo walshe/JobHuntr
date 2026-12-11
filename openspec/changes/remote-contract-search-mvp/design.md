@@ -65,9 +65,25 @@ The source id is the site, and one source can have several feeds. Postings are u
 Feeds that carry only a title or snippet are not enough for extraction. Fetching each job's detail page (HTML) is deferred, along with other scraping.
 
 ### D4. Extraction via OpenRouter, using Spring AI's OpenAI starter
-`spring.ai.openai.base-url=https://openrouter.ai/api`, with the model configurable (default: a cheap Claude Haiku-class model). Output is mapped to a Java record using Spring AI structured output (`BeanOutputConverter`, prompt-based format instructions) and validated. On a parse or validation failure there is one retry with the error fed back; after that the raw document is marked `extraction_failed`.
+`spring.ai.openai.base-url=https://openrouter.ai/api/v1` (Spring AI 2.x uses the official OpenAI Java SDK, so the URL includes `/v1`), with the model set by `JOBHUNTR_EXTRACTION_MODEL` (default `anthropic/claude-haiku-5.5`; see spike 2 results below). Output is mapped to a Java record using Spring AI structured output (`BeanOutputConverter`, prompt-based format instructions) and validated. On a parse or validation failure there is one retry with the error fed back; after that the raw document is marked `extraction_failed`.
 *Alternatives:* native Anthropic starter (better Anthropic-specific features, but no easy model swapping); native JSON-schema `response_format` (support varies by model on OpenRouter). The extraction spike may switch to tool-calling-based extraction if prompt-based parsing proves unreliable.
 HTML is reduced to clean text before sending, to cut tokens.
+
+**Spike 2 results (2026-12-11):** 32 real documents (15 HN incl. 2 non-jobs, 8 JobServe RSS, 9 Remotive), hand-labelled; prompt `extract-v1`; field accuracy counted only where a label exists (labels: `src/test/resources/fixtures/extraction/labels.json`, harness: `ExtractionSpikeTest`). Rate column uses the corrected label for `remotive-2091168`.
+
+| model | parse fail | is_job | engagement | work_mode | remote_scope | regions | rate | ≈ $ / 1000 docs | avg s |
+|---|---|---|---|---|---|---|---|---|---|
+| anthropic/claude-haiku-5.5 | 0/32 | 32/32 | 28/29 | 28/30 | 15/15 | 19/19 | 30/30 | 0.80 | 4.9 |
+| openai/gpt-6-luna | 0/32 | 32/32 | 29/29 | 30/30 | 17/18 | 18/19 | 30/30 | 0.49 | 4.5 |
+| deepseek/deepseek-v4-flash | **3/32** (9 retries) | 29/29 | 27/27 | 28/28 | 17/17 | 17/17 | 28/28 | 0.46 | 8.1 |
+| anthropic/claude-sonnet-5.5 (reference) | 0/32 | 32/32 | 29/29 | 29/30 | 17/17 | 19/19 | 30/30 | 9.70 | 2.5 |
+
+- **Prompt-based structured output is reliable** for Haiku, Luna and Sonnet (0 parse failures, 0 retries), so there's no need to switch to tool-calling extraction.
+- **Default: `anthropic/claude-haiku-5.5`.** It matches the reference on everything except two `work_mode=UNKNOWN` on Remotive and one `engagement=UNKNOWN`, all cautious misses rather than wrong values. GPT-6 Luna is equivalent and about 40% cheaper; its one eligibility miss (a "Remote with occasional travel, UK" contract → UNCLEAR, no regions) is more consequential. Switching is config-only. At expected volumes (tens to a few hundred new documents a day) either costs cents a day.
+- **DeepSeek V4 Flash is rejected for now:** it's a reasoning model, and on 3 documents it used the whole `max_tokens` (1500) on reasoning, returning empty content even after the retry (9% > 5% threshold). It might work with reasoning disabled or a bigger budget, but there's no reason to prefer it.
+- **Prompt v2 notes (task 6.1):** tell the model that Remotive listings are remote by definition (fixes the `work_mode=UNKNOWN` misses); prefer the most specific rate in the body over summary fields (Remotive `salary` said "$25k–$35k" while the body said "$16.50/hour").
+- **OpenRouter batch:** `:batch` model variants (about half price) can't be called through `chat/completions`; they need OpenRouter's separate batch API. Possible later for scheduled runs, but not a drop-in.
+- **Account setup gotcha:** OpenRouter workspace guardrails can allowlist models, which gives a 404 "Model blocked by guardrail". The chosen model must be allowed in the workspace's *Model & provider access* guardrail; changes take about a minute to apply. README (task 9.1) should mention this.
 
 ### D5. Local embeddings (ONNX)
 Spring AI's transformers (ONNX) embedding model (e.g. all-MiniLM-L6-v2, 384 dims) stored in pgvector. Embedded text: title + company + summary + skills.
@@ -133,7 +149,7 @@ Greenfield; no migration. Schema managed by Flyway from V1. Rollback = drop the 
 
 ## Open Questions
 
-- Exact OpenRouter model slug and price; settled in the extraction spike.
+- ~~Exact OpenRouter model slug and price; settled in the extraction spike.~~ **Settled:** `anthropic/claude-haiku-5.5`, about $0.80 per 1000 documents; see D4 spike 2 results.
 - ~~Whether Spring AI's current MCP annotations expose progress notifications and tool annotation hints cleanly, or need the lower-level server API; settled in the client spike.~~ **Settled (spike 1, 2026-12-11):** Spring Boot 4.2.0 + Spring AI 2.1.0 (`spring-ai-starter-mcp-server-webmvc`, `protocol=STREAMABLE`, `type=SYNC`). Everything works with annotations alone, no low-level API needed:
   - `@McpTool(annotations = @McpAnnotations(readOnlyHint…, idempotentHint…, destructiveHint…))` shows up correctly in `tools/list`;
   - `@McpResource(uri = "x://{id}")` registers as a resource template;

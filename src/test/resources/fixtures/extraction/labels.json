@@ -31,7 +31,7 @@
   "remotive-2086540.json": {"is_job": true, "work_mode": ["REMOTE"], "remote_scope": ["WORLDWIDE"], "rate": {"currency": "USD", "period": ["YEAR"]}},
   "remotive-2091045.json": {"is_job": true, "engagement": ["PERMANENT"], "work_mode": ["REMOTE"], "remote_scope": ["WORLDWIDE"], "rate": null},
   "remotive-2091165.json": {"is_job": true, "engagement": ["CONTRACT"], "work_mode": ["REMOTE"], "remote_scope": ["WORLDWIDE"], "rate": {"currency": "USD", "period": ["MONTH"], "max": 5000}},
-  "remotive-2091168.json": {"is_job": true, "engagement": ["PERMANENT"], "work_mode": ["REMOTE"], "remote_scope": ["REGION_RESTRICTED"], "regions_any": ["US"], "rate": {"currency": "USD", "period": ["YEAR"], "max": 35000}},
+  "remotive-2091168.json": {"is_job": true, "engagement": ["PERMANENT"], "work_mode": ["REMOTE"], "remote_scope": ["REGION_RESTRICTED"], "regions_any": ["US"], "rate": {"currency": "USD", "period": ["HOUR", "YEAR"]}},
   "remotive-2091177.json": {"is_job": true, "engagement": ["CONTRACT", "FREELANCE"], "work_mode": ["REMOTE"], "remote_scope": ["REGION_RESTRICTED"], "regions_any": ["US"], "rate": {"currency": "USD", "period": ["HOUR"], "max": 14}},
   "remotive-2091179.json": {"is_job": true, "engagement": ["CONTRACT"], "work_mode": ["REMOTE"], "remote_scope": ["REGION_RESTRICTED", "TIMEZONE_RESTRICTED"], "rate": {"currency": "USD", "period": ["YEAR"]}},
   "remotive-2091212.json": {"is_job": true, "engagement": ["PERMANENT"], "work_mode": ["REMOTE"], "remote_scope": ["REGION_RESTRICTED", "TIMEZONE_RESTRICTED"], "rate": null}
