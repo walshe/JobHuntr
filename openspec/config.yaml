@@ -1,0 +1,33 @@
+schema: spec-driven
+
+# Project context: shown to AI when creating artifacts.
+context: |
+  JobHuntr: a personal tool that finds remote contract/freelance roles
+  worldwide and exposes them to Claude Code and Claude Desktop via MCP.
+  Single user, runs locally.
+
+  Stack: Java, Spring Boot, Spring AI, Postgres + pgvector (docker-compose).
+  LLM extraction: OpenRouter via the Spring AI OpenAI starter (model swappable,
+  cheap Claude model by default). Embeddings: local (Spring AI ONNX transformers).
+
+  Architecture: ingest broadly from sources (APIs/feeds preferred over scraping),
+  store raw documents (bronze), LLM-extract into a normalised job_posting table
+  (silver), filter at query time. Raw documents are kept so extraction can be
+  re-run when prompts/models change (content-hash cache, extractor_version).
+
+  MCP: streamable HTTP bound to 127.0.0.1; Desktop connects via mcp-remote.
+  Security is deferred, but tools are grouped read / write / trigger so they
+  can map onto OAuth scopes later. The agentic surface (tools, resources,
+  prompts) is the primary focus of the project.
+
+  Domain: "remote" usually carries eligibility restrictions (regions,
+  timezones); remote scope, allowed regions, timezone overlap, engagement type
+  and USD-normalised day rate are first-class fields.
+
+rules:
+  proposal:
+    - Always include a Non-goals / Deferred section
+  specs:
+    - MCP tool requirements must state parameters, defaults, and return shape
+  tasks:
+    - Put risk-reducing spikes before feature work

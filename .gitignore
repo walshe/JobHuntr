@@ -1,0 +1,17 @@
+# Local config & secrets
+.env
+.env.*
+profile.yaml
+.claude/settings.local.json
+
+# Build output
+target/
+build/
+.gradle/
+*.class
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
