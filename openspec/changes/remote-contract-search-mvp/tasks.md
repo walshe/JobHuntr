@@ -3,7 +3,7 @@
 - [x] 1.1 Scaffold a Spring Boot (Java) project with the Spring AI BOM and the MCP server WebMVC starter; bind to 127.0.0.1:8080 with the endpoint at `/mcp`
 - [x] 1.2 Add a throwaway tool, a resource template and a prompt using Spring AI MCP annotations; set readOnlyHint/idempotentHint and confirm they appear in tools/list
 - [x] 1.3 Connect Claude Code (`claude mcp add --transport http`) and verify the tool, resource (@-mention) and prompt (slash command) all work
-- [ ] 1.4 Connect Claude Desktop via `npx mcp-remote http://127.0.0.1:8080/mcp` and verify the same
+- [x] 1.4 Connect Claude Desktop via `npx mcp-remote http://127.0.0.1:8080/mcp` and verify the same
 - [x] 1.5 Verify a long-running tool can send progress notifications; record findings (and any API gaps) in design.md Open Questions
 
 ## 2. Spike: extraction via OpenRouter (risk: structured output reliability, cost)
@@ -70,5 +70,5 @@
 
 ## 9. End-to-end check and docs
 
-- [ ] 9.1 README: prerequisites, docker-compose up, OPENROUTER_API_KEY, profile setup, Claude Code and Claude Desktop (mcp-remote) configuration
+- [ ] 9.1 README: prerequisites, docker-compose up, OPENROUTER_API_KEY, profile setup, Claude Code and Claude Desktop (mcp-remote) configuration, including the explicit `env.PATH` for Desktop (see design.md spike 1 findings)
 - [ ] 9.2 Manual end-to-end: refresh_sources → get_run → search_jobs → /triage_new in Claude Code and Claude Desktop; fix issues found
