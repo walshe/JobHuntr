@@ -106,6 +106,8 @@ The server SHALL expose:
 - the resource template `job://{id}`: a markdown rendering of the posting equivalent to get_job;
 - `sources://status`: each source with enabled flag, last run time, last run counts and last error.
 
+*Note (spike 1):* Claude Code attaches only listed (fixed) resources when they are @-mentioned. `job://{id}` is a template, so it's read explicitly by clients/agents, and `get_job` is the primary way to fetch one posting.
+
 #### Scenario: Job resource
 - **WHEN** a client reads `job://jp_7f3k2q`
 - **THEN** it SHALL receive markdown with title, company, rate, remote scope, status and the description

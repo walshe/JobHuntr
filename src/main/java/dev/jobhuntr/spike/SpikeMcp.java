@@ -51,6 +51,12 @@ public class SpikeMcp {
 		return "# Spike item " + id + "\n\nThis came from the `spike://item/{id}` resource template.";
 	}
 
+	@McpResource(uri = "spike://item/static", name = "spike_static",
+			description = "Spike: a fixed (non-template) resource, to test @-mention attachment.", mimeType = "text/markdown")
+	public String staticItem() {
+		return "# Spike static item\n\nThis came from the fixed `spike://item/static` resource.";
+	}
+
 	@McpPrompt(name = "spike_prompt", description = "Spike: a prompt that returns one user message using its argument.")
 	public GetPromptResult prompt(@McpArg(name = "topic", description = "Anything", required = false) String topic) {
 		String t = (topic == null || topic.isBlank()) ? "nothing in particular" : topic;
