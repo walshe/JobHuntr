@@ -1,0 +1,130 @@
+## Context
+
+Greenfield, single-user, local-only. The user is looking for remote contract/freelance work worldwide. The main goal is a useful agentic surface (MCP tools, resources and prompts) used from Claude Code and Claude Desktop. Ingestion and extraction need to be solid but are deliberately kept simple. Security is deferred.
+
+```
+           Claude Code ──HTTP──┐
+                               ├──▶ /mcp  (127.0.0.1, no auth)
+ Claude Desktop ─mcp-remote────┘        │
+                                        ├─ prompts    triage_new
+                                        ├─ resources  profile://me  job://{id}  sources://status
+                                        └─ tools      read:    search_jobs get_job get_run
+                                                      write:   set_job_status
+                                                      trigger: refresh_sources
+                                                       │
+                     ┌─────────────────────────────────┴──────────────────┐
+                     ▼                                                    ▼
+             job store (Postgres + pgvector)  ◀── extract + embed ◀── raw_document ◀── connectors
+                                                                                       ▲
+                                                                     scheduler / refresh_sources
+```
+
+## Goals / Non-Goals
+
+**Goals:**
+- One end-to-end path: source → raw → extracted posting → MCP search → triage, usable daily.
+- An MCP contract built for agents: compact results, visible defaults, safe retries, clear errors.
+- Raw data kept so extraction can be iterated cheaply.
+- Structure ready for deferred work (OAuth scopes, dedupe, more sources) without contract changes.
+
+**Non-Goals:**
+- Authentication, multi-user support, hosting.
+- Scraping sites without APIs/feeds; headless browsers.
+- Dedupe clustering, fit scoring, rate analytics (see proposal Non-goals).
+
+## Decisions
+
+### D1. Ingest broadly, filter at query time
+Connectors pull everything in their configured categories. All user criteria (engagement, rate, eligibility, skills, recency) are applied by `search_jobs`.
+*Alternative:* search-driven ingestion (criteria pushed into each connector). Rejected: new criteria would need a re-fetch, would not apply to history, and would duplicate filtering logic per source.
+
+### D2. Bronze/silver split: `raw_document` → `job_posting`
+Connectors produce `RawDocument {source, source_ref, url, fetched_at, content_type, body, content_hash}`. Extraction reads raw documents and writes postings, recording `extractor_version` (prompt version + model id) and a link to the raw document.
+- Same `(source, source_ref)` with the same `content_hash` → only `last_seen_at` changes, no LLM call.
+- Changed hash → re-extract, updating the posting in place (status and notes are kept).
+- Bumping `extractor_version` lets a backfill re-extract from stored raw documents with no refetch.
+*Alternative:* extract while streaming, without storing raw data. Rejected: every prompt change would mean refetching and paying again, and extraction errors couldn't be debugged.
+
+### D3. Two interfaces: `SourceConnector` and `Extractor`
+```
+SourceConnector { id(); discover(since) → Stream<ListingRef>; fetch(ref) → RawDocument }
+Extractor       { extract(RawDocument) → ExtractionResult(posting fields, warnings) }
+```
+Connectors know how to get pages; extractors know how to understand them. Remotive's JSON still goes through the LLM extractor (for eligibility, rate parsing and skills), with known structured fields passed in as hints. One HN comment is one `RawDocument`, and so is one RSS `<item>`.
+
+### D3a. RSS sources are per site, not per feed
+A single generic RSS connector serves any number of RSS sources, all set up in configuration:
+```yaml
+sources:
+  jobserve:
+    type: rss
+    feeds: [ "${JOBSERVE_JAVA_RSS}", "${JOBSERVE_KAFKA_RSS}" ]
+```
+The source id is the site, and one source can have several feeds. Postings are unique by `(source, source_ref)`, so a job that appears in several overlapping saved searches on the same site is stored and extracted only once. `source_ref` is the item's `<guid>`, or its `<link>` when there is no guid. The content hash covers only the item's title, link and description, so changes to channel-level timestamps don't trigger re-extraction. Saved-search feeds should use a time window larger than the schedule interval (e.g. 24–48h for a 6h schedule), with "only new since last access" turned off: the app already detects which items are new, and server-side "seen" state would lose items after a failed run.
+*Alternative:* one source per feed. Rejected: overlapping feeds would create duplicate postings and duplicate LLM calls.
+Feeds that carry only a title or snippet are not enough for extraction. Fetching each job's detail page (HTML) is deferred, along with other scraping.
+
+### D4. Extraction via OpenRouter, using Spring AI's OpenAI starter
+`spring.ai.openai.base-url=https://openrouter.ai/api`, with the model configurable (default: a cheap Claude Haiku-class model). Output is mapped to a Java record using Spring AI structured output (`BeanOutputConverter`, prompt-based format instructions) and validated. On a parse or validation failure there is one retry with the error fed back; after that the raw document is marked `extraction_failed`.
+*Alternatives:* native Anthropic starter (better Anthropic-specific features, but no easy model swapping); native JSON-schema `response_format` (support varies by model on OpenRouter). The extraction spike may switch to tool-calling-based extraction if prompt-based parsing proves unreliable.
+HTML is reduced to clean text before sending, to cut tokens.
+
+### D5. Local embeddings (ONNX)
+Spring AI's transformers (ONNX) embedding model (e.g. all-MiniLM-L6-v2, 384 dims) stored in pgvector. Embedded text: title + company + summary + skills.
+*Alternative:* remote embeddings. Rejected for v1: cost, an extra dependency, and uncertain availability on OpenRouter. Local is deterministic and offline.
+
+How embeddings fit with the LLMs:
+- **Two separate models.** The extraction LLM (OpenRouter) turns raw text into posting fields; the ONNX model turns posting text into vectors. Neither reads the other's output format: the only link is text (the extracted title, summary and skills are what gets embedded). No LLM ever sees a vector, so any embedding model can be paired with any LLM. (Anthropic offers no embeddings API anyway.)
+- **The same model embeds postings and queries.** `search_jobs` embeds its free-text `query` with the same local model and compares it in pgvector. Changing the embedding model, or its dimensions, means re-embedding every stored posting.
+- **Cost and batching.** Embedding is free (no API calls). Batching (`EmbeddingModel.embed(List)` in chunks after a run) is only for speed. The paid step is extraction, where cost is kept down by the content-hash skip (D2), a cheap model (D4), and HTML-to-text reduction.
+- **This is agentic RAG.** The MCP client (Claude Code/Desktop) decides when to retrieve, by calling `search_jobs` (vector + SQL filters) and `get_job`. It receives text and reasons over it, e.g. in `triage_new`. There is no chunk-and-inject pipeline: postings are short enough for `get_job` to return them whole, so embeddings act as a semantic search filter, and judgement stays with the client LLM.
+
+### D6. Data model (Postgres, Flyway)
+- `raw_document(id, source, source_ref, url, fetched_at, content_hash, content_type, body, extraction_state, extractor_version, error)`, unique `(source, source_ref)`.
+- `job_posting(id text 'jp_xxxxxx', raw_document_id, source, source_ref, url, title, company, engagement, rate_text, rate_min, rate_max, currency, rate_period, usd_day_est, rate_confidence, remote_scope, allowed_regions text[], tz_overlap, skills text[], summary, description, posted_at, first_seen_at, last_seen_at, status, attributes jsonb, extraction_warnings text[], extractor_version, embedding vector(384))`.
+- `job_status_event(id, job_id, status, note, at)`.
+- `ingestion_run(id 'run_n', started_at, finished_at, status, trigger)` + `ingestion_run_source(run_id, source, fetched, unchanged, extracted, new_jobs, failed, error)`.
+Short prefixed ids (`jp_`, `run_`) make it easy for agents to spot ids and correct their own mistakes.
+
+### D7. USD/day normalisation
+`usd_day_est` is derived from rate and period using fixed conversion rules: hourly × 8, monthly ÷ 21, yearly ÷ 220. Currency is converted with a static configurable FX table (no live FX in v1). `rate_confidence` ∈ {STATED, INFERRED, NONE}.
+
+### D8. Eligibility filtering
+`remote_scope` ∈ {WORLDWIDE, REGION_RESTRICTED, TIMEZONE_RESTRICTED, UNCLEAR}. `allowed_regions` holds ISO country codes plus region tokens (EU, EEA, EMEA, AMERICAS, APAC, LATAM, US, UK…). A static region→countries map decides whether a country is eligible. A posting is eligible for country C if it is WORLDWIDE; or REGION_RESTRICTED with C in an allowed region; or TIMEZONE_RESTRICTED (v1 treats these as eligible but flagged; a timezone-overlap computation is deferred); or UNCLEAR when `include_unclear` is set.
+
+### D9. Profile file supplies defaults; `applied_filters` echoed back
+The profile is a YAML file at a configured path (default `./profile.yaml`), reloaded on every request (it's tiny). `search_jobs` fills any omitted argument from the profile, and always returns `applied_filters` so the agent can see and explain hidden defaults.
+
+### D10. MCP transport and tool design
+Spring AI MCP server starter (WebMVC, streamable HTTP) at `/mcp`, with `server.address=127.0.0.1`. Tools, resources and prompts are declared with Spring AI MCP annotations. Each tool has a group (read/write/trigger) recorded in code and MCP annotations (`readOnlyHint`, `idempotentHint`, `destructiveHint=false`). Results are JSON text. Errors are tool results with `isError=true` and a message that says what to do next. Claude Desktop uses `npx mcp-remote http://127.0.0.1:8080/mcp`.
+
+### D11. Async runs with progress
+`refresh_sources` starts a run on a single-thread executor and returns `run_id` immediately. If the client supplied a progress token, progress notifications are sent. Only one run executes at a time; a second request while one is running returns the existing `run_id` (`already_running: true`). The scheduler uses the same path (`trigger=SCHEDULED`) at a configurable cron (default every 6h).
+
+### D12. `triage_new` embeds the profile
+**What it is:** an inbox-sorting workflow, not a fetch. Jobs arrive via `refresh_sources` or the schedule and land as status NEW, meaning not yet reviewed. Running `/triage_new` has Claude go through those NEW jobs and propose SHORTLIST, DISMISS or LEAVE for each, show a table, and update statuses once you confirm. "Triage" means fast sorting by priority, as in an emergency room. It's an MCP *prompt* rather than a tool because it's a multi-step workflow driven by Claude's judgement: the server only supplies the instructions and the profile, and Claude does the reasoning and tool calls.
+
+A typical day: the schedule ingests 40 jobs at 06:00 → at 09:00 you run `/triage_new` → Claude shortlists 5, dismisses 32 (e.g. US-only, rate too low) and leaves 3 for you to read → you confirm → the NEW pile is empty.
+
+The prompt returns messages that embed the profile content plus instructions (search NEW → inspect unclear ones → classify SHORTLIST / DISMISS / LEAVE → table → confirm → bulk `set_job_status`). This doesn't depend on either client's resource UX. LEAVE means no status write.
+
+## Risks / Trade-offs
+
+- [Claude Desktop cannot reach a localhost HTTP server directly] → `mcp-remote` bridge; checked in the client spike (task group 1).
+- [Structured output through OpenRouter is unreliable for the chosen model] → validation + one retry; spike on ~30 real postings; fall back to tool-calling extraction or a different model.
+- [Extraction misreads eligibility or rates] → `extraction_warnings`, `rate_confidence`, `include_unclear` default true; re-extraction is cheap thanks to raw storage.
+- [LLM cost grows with volume] → content-hash skip; cheap model; HN threads are bounded (one per month).
+- [Profile defaults hide results] → `applied_filters` echo; every default can be overridden per call.
+- [No auth: any local process can call write tools] → loopback binding only; scopes come later via tool groups.
+- [Static FX table drifts] → acceptable for ranking/filtering; the rate text is always kept.
+- [Source APIs change or rate-limit] → connector failures are isolated per source in a run and reported in `get_run` / `sources://status`.
+
+## Migration Plan
+
+Greenfield; no migration. Schema managed by Flyway from V1. Rollback = drop the docker volume.
+
+## Open Questions
+
+- Exact OpenRouter model slug and price; settled in the extraction spike.
+- Whether Spring AI's current MCP annotations expose progress notifications and tool annotation hints cleanly, or need the lower-level server API; settled in the client spike.
+- Remotive category set to ingest (default: software-dev, devops-sysadmin, data).

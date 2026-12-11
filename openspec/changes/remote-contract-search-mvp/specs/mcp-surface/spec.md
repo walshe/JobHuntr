@@ -1,0 +1,128 @@
+## ADDED Requirements
+
+### Requirement: MCP transport
+The system SHALL expose an MCP server over streamable HTTP at path `/mcp`, bound to 127.0.0.1 only, with no authentication in this version. The server SHALL advertise the tools, resources and prompts capabilities.
+
+#### Scenario: Claude Code connects
+- **WHEN** Claude Code is configured with an HTTP MCP server at `http://127.0.0.1:8080/mcp`
+- **THEN** it SHALL list the five tools, three resources and the triage_new prompt
+
+#### Scenario: Claude Desktop connects via bridge
+- **WHEN** Claude Desktop is configured to launch `mcp-remote` pointing at `http://127.0.0.1:8080/mcp`
+- **THEN** the same tools, resources and prompt SHALL be available
+
+#### Scenario: Not reachable off-host
+- **WHEN** a connection is attempted to the server from another host
+- **THEN** it SHALL be refused
+
+### Requirement: Tool groups and annotations
+Each tool SHALL belong to exactly one group: read (search_jobs, get_job, get_run), write (set_job_status) or trigger (refresh_sources). Read tools SHALL carry readOnlyHint=true. set_job_status SHALL carry readOnlyHint=false, idempotentHint=true, destructiveHint=false. refresh_sources SHALL carry readOnlyHint=false, destructiveHint=false.
+
+#### Scenario: Annotations advertised
+- **WHEN** a client lists tools
+- **THEN** search_jobs SHALL report readOnlyHint true and set_job_status SHALL report idempotentHint true
+
+### Requirement: Tool error contract
+Tool failures caused by input (unknown id, invalid enum value, out-of-range limit) SHALL be returned as tool results with isError=true and a message stating what was wrong and how to correct it, rather than as protocol errors.
+
+#### Scenario: Unknown job id
+- **WHEN** get_job is called with id "jp_zzzzzz" which does not exist
+- **THEN** the result SHALL have isError=true and a message saying the id was not found and that ids can be obtained from search_jobs
+
+### Requirement: search_jobs tool
+The tool SHALL accept:
+- `query` (string, optional): semantic text.
+- `skills` (string[], optional): any-of, normalised through the alias table.
+- `engagement` (enum[], optional): default profile.engagements.
+- `eligible_for` (ISO country, optional): default profile.home_country.
+- `include_unclear` (bool, optional): default true.
+- `min_rate_usd_day` (int, optional): default profile.min_rate_usd_day.
+- `include_unrated` (bool, optional): default true.
+- `status` (enum[], optional): default all statuses except DISMISSED.
+- `first_seen_after` (string, optional): ISO-8601 instant, or a duration like "7d", "48h" or "P2W", interpreted relative to now.
+- `sort` (enum relevance|newest|rate, optional): default relevance when query is given, otherwise newest.
+- `limit` (int 1–50, optional): default 20.
+- `cursor` (string, optional).
+
+It SHALL return a JSON object with:
+- `applied_filters`: every filter actually applied, including defaults and their origin (argument or profile);
+- `results`: rows of {id, title, company, engagement, rate {text, usd_day_est, confidence}, remote {scope, regions, tz}, skills (at most 6), summary, first_seen (date), status, listings (count, 1 in this version)};
+- `next_cursor` (null when no more results);
+- `total_estimate`.
+
+Rows SHALL NOT include the full description.
+
+#### Scenario: Defaults applied and echoed
+- **WHEN** search_jobs is called with no arguments and the profile has home_country IE, min_rate_usd_day 500, engagements [CONTRACT, FREELANCE]
+- **THEN** applied_filters SHALL show eligible_for IE, min_rate_usd_day 500 and engagement [CONTRACT, FREELANCE], each with origin "profile", plus status excluding DISMISSED
+
+#### Scenario: Relative recency
+- **WHEN** search_jobs is called with first_seen_after "7d"
+- **THEN** only postings first seen within the last 7 days SHALL be returned, and applied_filters SHALL show the resolved absolute instant
+
+#### Scenario: Invalid limit
+- **WHEN** search_jobs is called with limit 500
+- **THEN** the result SHALL be an isError result stating the allowed range 1–50
+
+### Requirement: get_job tool
+The tool SHALL accept `id` (required) and `description_chars` (int, optional, default 4000) and SHALL return the full posting fields, the description truncated to description_chars (with a truncation flag), listings [{source, url, posted_at}], status history [{status, note, at}], and extraction {model, version, warnings}.
+
+#### Scenario: Truncated description
+- **WHEN** get_job is called for a posting with a 10,000-character description and default description_chars
+- **THEN** the description SHALL be 4000 characters and truncated SHALL be true
+
+### Requirement: set_job_status tool
+The tool SHALL accept `ids` (string[], 1–50, required), `status` (enum, required) and `note` (string, optional), apply the status to each id, and return {updated: ids changed, unchanged: ids already in that status, not_found: unknown ids}. Unknown ids SHALL NOT prevent other ids from being updated.
+
+#### Scenario: Mixed batch
+- **WHEN** set_job_status is called with ids [A (NEW), B (DISMISSED), jp_missing] and status DISMISSED
+- **THEN** the result SHALL be updated [A], unchanged [B], not_found [jp_missing]
+
+#### Scenario: Retry is safe
+- **WHEN** the same set_job_status call is made twice
+- **THEN** the second call SHALL report all ids as unchanged and create no status events
+
+### Requirement: refresh_sources tool
+The tool SHALL accept `sources` (string[], optional, default all enabled sources) and SHALL start an ingestion run asynchronously, returning {run_id, status, already_running} without waiting for completion. When the client supplied a progress token, the server SHALL send progress notifications during the run describing per-source fetch and extraction progress.
+
+#### Scenario: Start run
+- **WHEN** refresh_sources is called with no run in progress
+- **THEN** it SHALL return a new run_id with status RUNNING and already_running false
+
+#### Scenario: Unknown source
+- **WHEN** refresh_sources is called with sources ["monster"]
+- **THEN** the result SHALL be an isError result listing the valid source ids
+
+### Requirement: get_run tool
+The tool SHALL accept `run_id` (required) and return {run_id, trigger, status, started_at, finished_at, per_source: [{source, fetched, unchanged, extracted, new_jobs, failed, error}]}.
+
+#### Scenario: Completed run
+- **WHEN** get_run is called for a finished run
+- **THEN** status SHALL be DONE or FAILED and finished_at SHALL be set
+
+### Requirement: Resources
+The server SHALL expose:
+- `profile://me`: the current profile as text, including any load error;
+- the resource template `job://{id}`: a markdown rendering of the posting equivalent to get_job;
+- `sources://status`: each source with enabled flag, last run time, last run counts and last error.
+
+#### Scenario: Job resource
+- **WHEN** a client reads `job://jp_7f3k2q`
+- **THEN** it SHALL receive markdown with title, company, rate, remote scope, status and the description
+
+### Requirement: triage_new prompt
+The server SHALL expose a prompt `triage_new` with arguments `limit` (default 25) and `autoapply` (default false). It SHALL return messages that embed the current profile content and instruct the model to: search postings with status NEW sorted newest with the given limit; call get_job for postings whose rate, remote eligibility or engagement is unclear; classify each as SHORTLIST, DISMISS or LEAVE, judging eligibility first, then rate, then skills fit, then the profile notes; show a table grouped by decision (shortlist first) with title, company, rate and a reason of at most 12 words; and then, if autoapply is false, ask for confirmation before calling set_job_status in bulk with short notes, or if autoapply is true, call it directly. LEAVE decisions SHALL result in no status change. The returned instructions SHALL NOT direct the model to call `refresh_sources`. The prompt's MCP description, as shown in client UIs, SHALL state plainly that it reviews and sorts unreviewed (NEW) postings already in the store, and does not fetch new ones.
+
+*Purpose:* `triage_new` is a saved instruction that the user runs (a slash command in Claude Code) to go through postings they haven't reviewed yet (status NEW) and sort them into piles: shortlist, dismiss, or leave for a manual look. It's like clearing an email inbox. "Triage" means fast sorting by priority, the way an emergency room sorts patients. The prompt does **not** fetch jobs from any site; fetching is done by `refresh_sources` and the schedule. The prompt only works on postings already stored. The server does no classifying: the prompt hands Claude the user's profile and a workflow, and Claude does the judging using the read tools and `set_job_status`.
+
+#### Scenario: Prompt does not fetch
+- **WHEN** the user invokes triage_new
+- **THEN** the returned instructions SHALL use only search_jobs, get_job and set_job_status, and SHALL NOT call refresh_sources
+
+#### Scenario: Default prompt asks before writing
+- **WHEN** the user invokes triage_new with no arguments
+- **THEN** the returned instructions SHALL include the profile content, limit 25, and a step requiring user confirmation before any set_job_status call
+
+#### Scenario: Autoapply
+- **WHEN** the user invokes triage_new with autoapply true
+- **THEN** the returned instructions SHALL direct the model to call set_job_status without asking for confirmation

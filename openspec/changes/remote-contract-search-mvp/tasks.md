@@ -1,0 +1,74 @@
+## 1. Spike: MCP clients (risk: Desktop/Code connectivity, Spring AI MCP features)
+
+- [ ] 1.1 Scaffold a Spring Boot (Java) project with the Spring AI BOM and the MCP server WebMVC starter; bind to 127.0.0.1:8080 with the endpoint at `/mcp`
+- [ ] 1.2 Add a throwaway tool, a resource template and a prompt using Spring AI MCP annotations; set readOnlyHint/idempotentHint and confirm they appear in tools/list
+- [ ] 1.3 Connect Claude Code (`claude mcp add --transport http`) and verify the tool, resource (@-mention) and prompt (slash command) all work
+- [ ] 1.4 Connect Claude Desktop via `npx mcp-remote http://127.0.0.1:8080/mcp` and verify the same
+- [ ] 1.5 Verify a long-running tool can send progress notifications; record findings (and any API gaps) in design.md Open Questions
+
+## 2. Spike: extraction via OpenRouter (risk: structured output reliability, cost)
+
+- [ ] 2.1 Configure the Spring AI OpenAI starter with the OpenRouter base URL, API key from env, and a configurable model slug
+- [ ] 2.2 Collect ~30 real samples (Remotive listings + HN comments + a few RSS items, e.g. JobServe) as fixtures under src/test/resources
+- [ ] 2.3 Implement a draft extraction record + prompt with BeanOutputConverter; run over the fixtures and measure parse failures, rate parsing accuracy and remote-scope accuracy
+- [ ] 2.4 Compare at least two models on the fixtures (quality, tokens, cost); choose a default and record it in design.md; switch to tool-calling extraction if prompt-based parsing fails >5%
+
+## 3. Infrastructure and schema
+
+- [ ] 3.1 Add docker-compose with Postgres + pgvector, and Spring datasource configuration
+- [ ] 3.2 Add Flyway V1 migration: raw_document, job_posting (with vector(384)), job_status_event, ingestion_run, ingestion_run_source, plus indexes (unique source+source_ref, status, first_seen_at, usd_day_est, GIN on skills/allowed_regions, vector index)
+- [ ] 3.3 Add id generators for `jp_xxxxxx` and `run_<n>`
+- [ ] 3.4 Set up Testcontainers (pgvector image) for integration tests
+
+## 4. Candidate profile
+
+- [ ] 4.1 Implement profile YAML model + loader with change detection (re-read when content changes) and error capture
+- [ ] 4.2 Add a sample `profile.example.yaml`, and gitignore `profile.yaml`
+- [ ] 4.3 Tests: valid load, edit takes effect, missing/invalid file yields no defaults plus a reported error
+
+## 5. Source ingestion
+
+- [ ] 5.1 Define SourceConnector, ListingRef, RawDocument; config-driven enable/disable
+- [ ] 5.2 Implement raw document storage with content-hash change detection (unchanged → touch last_seen; changed → queue extraction)
+- [ ] 5.3 Implement Remotive connector with configurable categories
+- [ ] 5.4 Implement HN connector: locate current and previous month's hiring and freelancer threads via Algolia, one raw document per top-level comment, skip SEEKING WORK posts
+- [ ] 5.4a Implement the generic RSS connector: config-defined sources (id → feed URLs, env-var substitution), one raw document per item, source_ref = guid (else link), item-level content hash, per-feed error capture within a source
+- [ ] 5.4b Add a JobServe saved-search feed as the first RSS source; check that items carry a full description and a stable guid, and record findings in design.md
+- [ ] 5.5 Implement the ingestion run service: single-run lock, per-source isolation and counts, run/run_source persistence, progress callback hook
+- [ ] 5.6 Add the scheduled trigger (configurable cron, default every 6h)
+- [ ] 5.7 Tests for connectors (recorded HTTP fixtures), change detection and run concurrency behaviour, including RSS: duplicate guid across feeds, missing guid, empty feed, one feed failing
+
+## 6. Posting extraction
+
+- [ ] 6.1 Productionise the extraction record, prompt (versioned) and HTML-to-text cleaning from the spike
+- [ ] 6.2 Implement validation + single retry with the error fed back, and marking of extraction_failed / skipped
+- [ ] 6.3 Implement rate normalisation (period rules, static FX table config, rate_confidence)
+- [ ] 6.4 Implement skill alias table (config) and region token → country map
+- [ ] 6.5 Wire the local ONNX embedding model and embed title+company+summary+skills
+- [ ] 6.6 Implement upsert of postings preserving id, status, history and first_seen_at on re-extraction
+- [ ] 6.7 Implement re-extraction of documents with an outdated extractor_version (admin endpoint or startup flag)
+- [ ] 6.8 Tests: normalisation unit tests (hourly, yearly, none), alias mapping, re-extraction preserves status
+
+## 7. Job store queries and status
+
+- [ ] 7.1 Implement the query builder: engagement, eligibility (country/region map, include_unclear), min rate with include_unrated, status, skills any-of, first_seen_after
+- [ ] 7.2 Implement semantic search via pgvector combined with filters; sorts relevance/newest/rate; cursor pagination
+- [ ] 7.3 Implement status change service with events, no-op on same status, bulk semantics (updated/unchanged/not_found)
+- [ ] 7.4 Integration tests covering the job-store spec scenarios (eligibility, unrated inclusion, pagination stability, status no-op)
+
+## 8. MCP surface
+
+- [ ] 8.1 Remove spike stubs; establish tool grouping (read/write/trigger) and the shared isError error mapping
+- [ ] 8.2 Implement `search_jobs` with profile defaults, duration parsing for first_seen_after, applied_filters (with origin) and compact rows
+- [ ] 8.3 Implement `get_job` with description truncation, listings, history and extraction info
+- [ ] 8.4 Implement `set_job_status` (bulk, idempotent)
+- [ ] 8.5 Implement `refresh_sources` (async, already_running, source validation, progress notifications) and `get_run`
+- [ ] 8.6 Implement resources `profile://me`, `job://{id}` (markdown) and `sources://status`
+- [ ] 8.7 Implement the `triage_new` prompt (embedded profile, limit, autoapply)
+- [ ] 8.8 Write tool descriptions for agents (enum values, defaults, "since" semantics, id format)
+- [ ] 8.9 MCP integration tests using the Spring AI MCP client against the running server, covering the mcp-surface spec scenarios
+
+## 9. End-to-end check and docs
+
+- [ ] 9.1 README: prerequisites, docker-compose up, OPENROUTER_API_KEY, profile setup, Claude Code and Claude Desktop (mcp-remote) configuration
+- [ ] 9.2 Manual end-to-end: refresh_sources → get_run → search_jobs → /triage_new in Claude Code and Claude Desktop; fix issues found
