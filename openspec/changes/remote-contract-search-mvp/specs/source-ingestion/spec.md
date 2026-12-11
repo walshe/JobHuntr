@@ -8,10 +8,10 @@ The system SHALL define a source connector contract that discovers listing refer
 - **THEN** the run SHALL NOT invoke that connector and SHALL NOT report it in the run's per-source results
 
 ### Requirement: Remotive connector
-The system SHALL provide a connector that fetches remote job listings from the Remotive public API for a configurable set of categories (default: software-dev, devops-sysadmin, data), producing one raw document per listing keyed by the Remotive job id.
+The system SHALL provide a connector that fetches remote job listings from the Remotive public API for a configurable set of categories (default: software-development, devops, data, artificial-intelligence), producing one raw document per listing keyed by the Remotive job id.
 
 #### Scenario: Listings fetched for configured categories
-- **WHEN** the Remotive connector runs with categories software-dev and data
+- **WHEN** the Remotive connector runs with categories software-development and data
 - **THEN** it SHALL produce a raw document for each listing returned for those categories, with `source_ref` equal to the Remotive job id
 
 ### Requirement: Hacker News hiring threads connector

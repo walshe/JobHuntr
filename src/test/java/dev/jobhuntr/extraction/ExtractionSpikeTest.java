@@ -89,7 +89,7 @@ class ExtractionSpikeTest {
 			Map<String, Future<LlmExtractor.Outcome>> futures = new LinkedHashMap<>();
 			for (Path f : files) {
 				JsonNode j = JSON.readTree(f.toFile());
-				RawDocument doc = new RawDocument(j.path("source").asString(), j.path("source_ref").asString(),
+				RawDocument doc = RawDocument.of(j.path("source").asString(), j.path("source_ref").asString(),
 						j.path("url").asString(), Instant.now(), j.path("content_type").asString(),
 						j.path("body").asString());
 				futures.put(f.getFileName().toString(), pool.submit(() -> extractor.extract(doc, model)));

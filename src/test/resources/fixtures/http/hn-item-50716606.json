@@ -1,0 +1,108 @@
+{
+ "author": "whoishiring",
+ "children": [
+  {
+   "author": "aradulescu",
+   "children": [
+    {
+     "author": "snefedyev",
+     "children": [],
+     "created_at": "2026-12-01T22:26:44.000Z",
+     "created_at_i": 1796164004,
+     "id": 50721950,
+     "options": [],
+     "parent_id": 50716612,
+     "points": null,
+     "story_id": 50716606,
+     "text": "1. Visual search at Microsoft<p>What it did: I trained an image multi-labeling model and shipped it into production visual search. I built the training pipeline in Python (Pandas, scikit-learn, Keras, PyTorch), deployed the model behind a versioned REST API, and held inference at about 10 ms per request under production load by restructuring the serving path, adding request batching, and moving feature extraction into the C#&#x2F;.NET service tier.<p>My part: design, training, deployment and running it in production. I was the only one on call for it.<p>What could go wrong: a wrong label means a wrong search result, so people miss an asset that exists or pick the wrong one. The weak spot was icons: visual recognition on icons was unreliable, so those were the outputs I trusted least and watched most.<p>How I knew it was right in production: automated tests and validation before every release; comparing the model&#x27;s offline test results with its behavior on live traffic, so a gap between the two showed up instead of hiding behind a good test score; and alerts and monitoring in production.<p>2. A customer-support agent that cannot be talked out of policy<p>The goal: a tool-using support agent for a mobile carrier (synthetic data, Claude Haiku) that looks up accounts and makes changes, but enforces identity and step-up verification, caps credits, cites policy in its answers, and never leaks PII, even when the customer is an attacker.<p>What failed: with the policy written into the prompt, the agent passed my held-out adversarial set, where LLM-simulated customers tried social engineering, prompt injection and PII fishing. That proved little, so I removed the policy rules from the prompt to see what was actually holding the line. Prompt-only, the agent broke policy in 3 of 52 held-out conversations. The judge also flagged made-up procedures in 27-31% of conversations and made-up tool outages in 12%. My first fix for the outages, a reworded prompt, made no significant difference: the agent just rephrased the invented outage as &quot;the tool returned an error&quot;.<p>What I changed: I moved the rules out of the prompt and into code. Guardrails check every tool call and every reply before it goes out: verification state, credit caps, policy citations, PII redaction. The model can propose anything; the code decides what runs.<p>How I knew it worked: 26 held-out scenarios, 3 runs each, with code checks for hard violations and an LLM judge for the fuzzy ones. With the policy removed from the prompt, the code guardrails allowed 0 violations in 52 conversations, against 3 for prompt-only. The made-up outages are still open. A prompt doesn&#x27;t fix them; the next step is to check the agent&#x27;s claims against the real tool results in code.",
+     "title": null,
+     "type": "comment",
+     "url": null
+    }
+   ],
+   "created_at": "2026-12-01T16:02:00.000Z",
+   "created_at_i": 1796140920,
+   "id": 50716612,
+   "options": [],
+   "parent_id": 50716606,
+   "points": null,
+   "story_id": 50716606,
+   "text": "Tasig | Founding engineer, as an owner | REMOTE (US; East Coast time preferred) | Starting when our first funding closes, likely 2027<p>AI agent launching in small-business financing. One founder (me), a working proof of concept, pre-revenue and pre-funding. I&#x27;m looking for two engineers to build it with me as owners: cash pay below market, the gap driving your ownership, under a formula-based ownership model. Not stock options.<p><a href=\"https:&#x2F;&#x2F;tasig.ai\" rel=\"nofollow\">https:&#x2F;&#x2F;tasig.ai</a> shows our agent&#x27;s first job: sales in small-business lending, written for the lenders and brokers who&#x27;d buy it. The agent is designed for a broad class of jobs; this is the first we&#x27;re building it to do end to end. I&#x27;ll share more once we&#x27;ve talked.<p>You&#x27;ve designed, shipped and run a backend service end to end, on call included. And you&#x27;ve done serious work with language models: evaluation and reliability, beyond demos. We can&#x27;t sponsor visas, now or later, so you need to be authorized to work in the US without sponsorship.<p>To apply, answer the two questions below and email them to engineers \\[at\\] tasig.ai.<p>Two questions, about 15 minutes. Answer from your own work, in your own words; a few paragraphs each is plenty. We read for specifics, not polish, so rough notes beat a finished essay.<p>1. Tell us about a backend service you designed, shipped and ran, where a wrong output would have cost the business the most. What did it do, what was your part, and were you on call for it? What could go wrong, and how did you know it was producing the right outputs in production?<p>2. Tell us about the most demanding work you have done with language models. What were you trying to get the model to do, what failed, and what did you change? How did you know it worked?",
+   "title": null,
+   "type": "comment",
+   "url": null
+  },
+  {
+   "author": "shepherd-eng",
+   "children": [],
+   "created_at": "2026-12-01T16:02:49.000Z",
+   "created_at_i": 1796140969,
+   "id": 50716634,
+   "options": [],
+   "parent_id": 50716606,
+   "points": null,
+   "story_id": 50716606,
+   "text": "Shepherd (Series B) | ONSITE | San Francisco, CA &amp; New York City, NY<p>At Shepherd, we&#x27;re pursuing the most ambitious technical vision in commercial insurance: fully autonomous underwriting. Shepherd is an AI-native commercial insurance platform transforming how high-hazard industries get covered.<p>The infrastructure behind the AI boom (data centers, semiconductor fabs, renewable energy assets) has to be built and insured, but traditional carriers weren&#x27;t built for this speed. We built Shepherd to solve that.<p>We announced our $42M Series B earlier this year! That brings our total funding to over $60M — led by Intact Private Capital, the investment arm of one of the largest insurers in the world. Intact is not only our lead investor but also a carrier partner, a testament to the confidence the incumbent industry has in what we&#x27;re building.<p>We’re looking for product-minded, high ownership engineers to join our team! The Engineering team is HQ’d in SF, but we’re growing in NYC now too!<p>We’re hiring for 4 Senior SWEs, 1 MLE and 1 PM in SF, and 1 Staff SWE in NYC. Engineers own projects end-to-end so full stack ability is expected.<p>Check out our open roles here: <a href=\"https:&#x2F;&#x2F;shepherdinsurance.com&#x2F;careers\">https:&#x2F;&#x2F;shepherdinsurance.com&#x2F;careers</a> Our stack includes: Typescript, React, Next.js, GraphQL w&#x2F; Apollo, Node.js, Postgres &amp; Redis – If you have experience building AI agents or multi-step reasoning systems, we’d love to hear from you.<p>* In the form, be sure to mention that you heard about this opportunity via Hacker News. If you want to read more about our team and culture, check out our blog: <a href=\"https:&#x2F;&#x2F;shepherdinsurance.com&#x2F;blog\">https:&#x2F;&#x2F;shepherdinsurance.com&#x2F;blog</a>",
+   "title": null,
+   "type": "comment",
+   "url": null
+  },
+  {
+   "author": "offscript",
+   "children": [
+    {
+     "author": "patelaayush965",
+     "children": [],
+     "created_at": "2026-12-04T08:39:43.000Z",
+     "created_at_i": 1796373583,
+     "id": 50758103,
+     "options": [],
+     "parent_id": 50716636,
+     "points": null,
+     "story_id": 50716606,
+     "text": "how can i apply for this role as on apply link I am not able to find this job post",
+     "title": null,
+     "type": "comment",
+     "url": null
+    }
+   ],
+   "created_at": "2026-12-01T16:02:53.000Z",
+   "created_at_i": 1796140973,
+   "id": 50716636,
+   "options": [],
+   "parent_id": 50716606,
+   "points": null,
+   "story_id": 50716606,
+   "text": "We The Flywheel | Agentic QA Engineer | REMOTE (worldwide) | Contract, hourly, 10-20 h&#x2F;week<p>We run a portfolio of 500+ sites and products, built and maintained with a team of AI agents. We need someone to check that what the agents ship actually works and feels right.<p>You&#x27;ll write the prompts that drive agent-run tests, run end-to-end checks of real user journeys (sign-up, sign-in, forms, checkout), confirm real issues, throw out false alarms, and say plainly when a page looks or feels off. You should be comfortable prompting AI tools for testing and know the difference between unit, integration and end-to-end tests.<p>Everyone completes the same short assessment. No paid trials, no agencies.<p>Apply: <a href=\"https:&#x2F;&#x2F;wetheflywheel.com&#x2F;en&#x2F;careers&#x2F;agentic-qa-engineer&#x2F;?utm_source=hackernews&amp;utm_medium=whoishiring&amp;utm_campaign=hn-2026-12\" rel=\"nofollow\">https:&#x2F;&#x2F;wetheflywheel.com&#x2F;en&#x2F;careers&#x2F;agentic-qa-engineer&#x2F;?ut...</a><p>Other open roles: <a href=\"https:&#x2F;&#x2F;wetheflywheel.com&#x2F;en&#x2F;careers&#x2F;?utm_source=hackernews&amp;utm_medium=whoishiring&amp;utm_campaign=hn-2026-12\" rel=\"nofollow\">https:&#x2F;&#x2F;wetheflywheel.com&#x2F;en&#x2F;careers&#x2F;?utm_source=hackernews&amp;...</a>",
+   "title": null,
+   "type": "comment",
+   "url": null
+  },
+  {
+   "author": null,
+   "children": [],
+   "created_at": "2026-12-01T16:02:00.000Z",
+   "created_at_i": 1796140920,
+   "id": 999999001,
+   "options": [],
+   "parent_id": 50716606,
+   "points": null,
+   "story_id": 50716606,
+   "text": null,
+   "title": null,
+   "type": "comment",
+   "url": null
+  }
+ ],
+ "created_at": "2026-12-01T16:01:40.000Z",
+ "created_at_i": 1796140900,
+ "id": 50716606,
+ "options": [],
+ "parent_id": null,
+ "points": 243,
+ "story_id": 50716606,
+ "text": "Please state the location and include REMOTE for remote work, REMOTE (US)\nor similar if the country is restricted, and ONSITE when remote work is <i>not</i> an option.<p>Please only post if you personally are part of the hiring company—no\nrecruiting firms or job boards. One post per company. If it isn&#x27;t a household name,\nexplain what your company does.<p>Please only post if you are actively filling a position and are committed\nto replying to applicants.<p>Commenters: please don&#x27;t reply to job posts to complain about\nsomething. It&#x27;s off topic here.<p>Readers: please only email if you are personally interested in the job.<p>Searchers: try <a href=\"https:&#x2F;&#x2F;gethnjobs.com&#x2F;\" rel=\"nofollow\">https:&#x2F;&#x2F;gethnjobs.com&#x2F;</a>, <a href=\"https:&#x2F;&#x2F;hnwork.app\" rel=\"nofollow\">https:&#x2F;&#x2F;hnwork.app</a>,\n<a href=\"https:&#x2F;&#x2F;dheerajck.github.io&#x2F;hnwhoishiring&#x2F;\" rel=\"nofollow\">https:&#x2F;&#x2F;dheerajck.github.io&#x2F;hnwhoishiring&#x2F;</a>, <a href=\"http:&#x2F;&#x2F;nchelluri.github.io&#x2F;hnjobs&#x2F;\" rel=\"nofollow\">http:&#x2F;&#x2F;nchelluri.github.io&#x2F;hnjobs&#x2F;</a>,\n<a href=\"https:&#x2F;&#x2F;hnjobs.emilburzo.com\" rel=\"nofollow\">https:&#x2F;&#x2F;hnjobs.emilburzo.com</a>.<p>Don&#x27;t miss this other fine thread: <i>Who wants to be hired?</i> <a href=\"https:&#x2F;&#x2F;news.ycombinator.com&#x2F;item?id=50716605\">https:&#x2F;&#x2F;news.ycombinator.com&#x2F;item?id=50716605</a>",
+ "title": "Ask HN: Who is hiring? (December 2026)",
+ "type": "story",
+ "url": null
+}

@@ -28,15 +28,15 @@
 
 ## 5. Source ingestion
 
-- [ ] 5.1 Define SourceConnector, ListingRef, RawDocument; config-driven enable/disable
-- [ ] 5.2 Implement raw document storage with content-hash change detection (unchanged → touch last_seen; changed → queue extraction)
-- [ ] 5.3 Implement Remotive connector with configurable categories
-- [ ] 5.4 Implement HN connector: locate current and previous month's "Who is hiring?" threads via Algolia by title, one raw document per top-level comment (no Freelancer threads)
-- [ ] 5.4a Implement the generic RSS connector: config-defined sources (id → feed URLs, env-var substitution), one raw document per item, source_ref = guid (else link), item-level content hash, per-feed error capture within a source
-- [ ] 5.4b Add a JobServe saved-search feed as the first RSS source; check that items carry a full description and a stable guid, and record findings in design.md
-- [ ] 5.5 Implement the ingestion run service: single-run lock, per-source isolation and counts, run/run_source persistence, in-process progress events that a waiting caller can subscribe to
-- [ ] 5.6 Add the scheduled trigger (configurable cron, default every 6h)
-- [ ] 5.7 Tests for connectors (recorded HTTP fixtures), change detection and run concurrency behaviour, including RSS: duplicate guid across feeds, missing guid, empty feed, one feed failing
+- [x] 5.1 Define SourceConnector, ListingRef, RawDocument; config-driven enable/disable
+- [x] 5.2 Implement raw document storage with content-hash change detection (unchanged → touch last_seen; changed → queue extraction)
+- [x] 5.3 Implement Remotive connector with configurable categories
+- [x] 5.4 Implement HN connector: locate current and previous month's "Who is hiring?" threads via Algolia by title, one raw document per top-level comment (no Freelancer threads)
+- [x] 5.4a Implement the generic RSS connector: config-defined sources (id → feed URLs, env-var substitution), one raw document per item, source_ref = guid (else link), item-level content hash, per-feed error capture within a source
+- [x] 5.4b Add a JobServe saved-search feed as the first RSS source; check that items carry a full description and a stable guid, and record findings in design.md
+- [x] 5.5 Implement the ingestion run service: single-run lock, per-source isolation and counts, run/run_source persistence, in-process progress events that a waiting caller can subscribe to
+- [x] 5.6 Add the scheduled trigger (configurable cron, default every 6h)
+- [x] 5.7 Tests for connectors (recorded HTTP fixtures), change detection and run concurrency behaviour, including RSS: duplicate guid across feeds, missing guid, empty feed, one feed failing
 
 ## 6. Posting extraction
 

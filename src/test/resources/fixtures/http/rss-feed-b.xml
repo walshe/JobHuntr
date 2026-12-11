@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0"><channel><title>Feed B</title><link>https://jobs.example.test</link>
+<description>test</description><lastBuildDate>Fri, 11 Dec 2026 12:30:00 GMT</lastBuildDate>
+<item><title>(IT) Platform Engineer</title><link>https://jobs.example.test/ie/en/R2.jsap</link>
+<description>Rate: 600 per day. Hybrid, London 2 days.</description>
+<guid>https://jobs.example.test/ie/en/R2.jsap</guid><pubDate>Fri, 11 Dec 2026 09:00:00 GMT</pubDate></item>
+<item><title>(IT) Kafka Consultant</title><link>https://jobs.example.test/ie/en/R3.jsap</link>
+<description>Remote, EU. 6 months.</description><pubDate>Fri, 11 Dec 2026 08:00:00 GMT</pubDate></item>
+</channel></rss>

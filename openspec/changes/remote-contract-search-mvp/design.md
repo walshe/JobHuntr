@@ -47,10 +47,11 @@ Connectors produce `RawDocument {source, source_ref, url, fetched_at, content_ty
 
 ### D3. Two interfaces: `SourceConnector` and `Extractor`
 ```
-SourceConnector { id(); discover(since) → Stream<ListingRef>; fetch(ref) → RawDocument }
+SourceConnector { id(); discover(since) → Discovery(refs, errors, skipped); fetch(ref) → RawDocument }
 Extractor       { extract(RawDocument) → ExtractionResult(posting fields, warnings) }
 ```
 Connectors know how to get pages; extractors know how to understand them. Remotive's JSON still goes through the LLM extractor (for eligibility, rate parsing and skills), with known structured fields passed in as hints. One HN comment is one `RawDocument`, and so is one RSS `<item>`.
+`discover` returns a `Discovery` rather than a bare stream: alongside the refs it reports partial failures (one RSS feed or one Remotive category failing) and a deliberate skip (a rate-limit interval), so a run can record them for that source without losing the rest. All current sources return content during discovery, so `ListingRef` carries the body and `fetch` only packages it; a future scraping connector would do real work in `fetch`. Connectors take an `HttpFetcher`, so tests replay recorded responses.
 
 ### D3a. RSS sources are per site, not per feed
 A single generic RSS connector serves any number of RSS sources, all set up in configuration:
@@ -62,6 +63,7 @@ sources:
 ```
 The source id is the site, and one source can have several feeds. Postings are unique by `(source, source_ref)`, so a job that appears in several overlapping saved searches on the same site is stored and extracted only once. `source_ref` is the item's `<guid>`, or its `<link>` when there is no guid. The content hash covers only the item's title, link and description, so changes to channel-level timestamps don't trigger re-extraction. Saved-search feeds should use a time window larger than the schedule interval (e.g. 24–48h for a 6h schedule), with "only new since last access" turned off: the app already detects which items are new, and server-side "seen" state would lose items after a failed run.
 *Alternative:* one source per feed. Rejected: overlapping feeds would create duplicate postings and duplicate LLM calls.
+In properties form this is `jobhuntr.sources.rss.<id>.feeds[0]=${ENV_VAR}`, `feeds[1]=…`: indexed entries, because a plain `feeds=a,b` value is split on commas and would break a URL that contains one. A source whose feeds are all blank (unset env vars) is not registered. Feed errors name the feed by position and host only (e.g. "feed 2 (www.jobserve.com)"), never by URL, because saved-search URLs contain personal tokens. A malformed URL is reported only as "invalid URL", and other error messages have the URL removed before they are stored.
 Feeds that carry only a title or snippet are not enough for extraction. Fetching each job's detail page (HTML) is deferred, along with other scraping.
 
 ### D4. Extraction via OpenRouter, using Spring AI's OpenAI starter
@@ -169,4 +171,4 @@ Greenfield; no migration. Schema managed by Flyway from V1. Rollback = drop the 
     ```
   - Spring AI 2.1 also offers `protocol=STATELESS` and `MODERN` (a newer MCP revision); STREAMABLE is kept for client compatibility.
 - ~~D11 conflict found in spike 1 (progress after the call returns).~~ **Resolved 2026-12-11:** option (a), a `wait` flag; see D11.
-- Remotive category set to ingest (default: software-dev, devops-sysadmin, data).
+- ~~Remotive category set to ingest.~~ **Settled 2026-12-11:** the original slugs (software-dev, devops-sysadmin) are outdated. Defaults are now `software-development, devops, data, artificial-intelligence` (current list at https://remotive.com/api/remote-jobs/categories). Remotive's API terms: at most 4 fetches a day is advised and more than 2 requests a minute counts as excessive; listings must link back to Remotive and credit it as the source; jobs are delayed 24h; each request returns only the latest ~13 jobs. The connector therefore spaces category requests 35s apart and skips the source if it was fetched within the last 5h. The last fetch is read from run history (so it survives restarts), and the interval is shorter than the 6h schedule because equal values would skip every other scheduled run on timing jitter. Remotive will be a small source.

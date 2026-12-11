@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0"><channel><title>Feed A</title><link>https://jobs.example.test</link>
+<description>test</description><pubDate>Fri, 11 Dec 2026 11:59:31 GMT</pubDate><lastBuildDate>Fri, 11 Dec 2026 11:59:31 GMT</lastBuildDate>
+<item><title>(IT) Senior Java Engineer</title><link>https://jobs.example.test/ie/en/R1.jsap</link>
+<description>&lt;b&gt;Rate:&lt;/b&gt; 550 per day&lt;br/&gt;Remote (UK). Java, Spring Boot, Kafka.</description>
+<guid>https://jobs.example.test/ie/en/R1.jsap</guid><pubDate>Fri, 11 Dec 2026 10:00:00 GMT</pubDate></item>
+<item><title>(IT) Platform Engineer</title><link>https://jobs.example.test/ie/en/R2.jsap</link>
+<description>Rate: 600 per day. Hybrid, London 2 days.</description>
+<guid>https://jobs.example.test/ie/en/R2.jsap</guid><pubDate>Fri, 11 Dec 2026 09:00:00 GMT</pubDate></item>
+</channel></rss>
