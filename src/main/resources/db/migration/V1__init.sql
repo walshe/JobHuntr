@@ -81,16 +81,16 @@ CREATE TABLE job_status_event (
 );
 CREATE INDEX job_status_event_job_idx ON job_status_event (job_id, at);
 
--- Ingestion runs; ids look like run_1, run_2 ... (D6).
-CREATE SEQUENCE ingestion_run_seq;
+-- Ingestion runs. Ids look like run_1, run_2 ... (D6) but are derived from a numeric seq, which is
+-- what ordering must use: as text, 'run_10' sorts before 'run_9'.
 CREATE TABLE ingestion_run (
-    id          text PRIMARY KEY DEFAULT ('run_' || nextval('ingestion_run_seq')),
+    seq         bigint GENERATED ALWAYS AS IDENTITY UNIQUE,
+    id          text GENERATED ALWAYS AS ('run_' || seq) STORED PRIMARY KEY,
     trigger     text        NOT NULL CHECK (trigger IN ('SCHEDULED', 'MANUAL')),
     status      text        NOT NULL DEFAULT 'RUNNING' CHECK (status IN ('RUNNING', 'DONE', 'FAILED')),
     started_at  timestamptz NOT NULL DEFAULT now(),
     finished_at timestamptz
 );
-ALTER SEQUENCE ingestion_run_seq OWNED BY ingestion_run.id;
 
 CREATE TABLE ingestion_run_source (
     run_id    text NOT NULL REFERENCES ingestion_run (id) ON DELETE CASCADE,

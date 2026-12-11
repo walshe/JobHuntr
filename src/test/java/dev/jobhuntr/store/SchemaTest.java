@@ -71,11 +71,14 @@ class SchemaTest {
 	}
 
 	@Test
-	void runIdsComeFromTheSequence() {
-		String first = jdbc.sql("insert into ingestion_run (trigger) values ('MANUAL') returning id").query(String.class).single();
-		String second = jdbc.sql("insert into ingestion_run (trigger) values ('SCHEDULED') returning id").query(String.class).single();
-		assertThat(first).matches("^run_\\d+$");
-		assertThat(Long.parseLong(second.substring(4))).isGreaterThan(Long.parseLong(first.substring(4)));
+	void runIdsComeFromTheSequenceAndOrderNumerically() {
+		for (int i = 0; i < 11; i++) {
+			jdbc.sql("insert into ingestion_run (trigger) values ('MANUAL')").update();
+		}
+		String latest = jdbc.sql("select id from ingestion_run order by seq desc limit 1").query(String.class).single();
+		long maxSeq = jdbc.sql("select max(seq) from ingestion_run").query(Long.class).single();
+		assertThat(latest).isEqualTo("run_" + maxSeq).matches("^run_\\d+$");
+		assertThat(maxSeq).isGreaterThanOrEqualTo(11);
 	}
 
 	private long insertRaw(String source, String ref) {

@@ -41,7 +41,7 @@
 ## 6. Posting extraction
 
 - [ ] 6.1 Productionise the extraction record (incl. work_mode), prompt (versioned; apply the prompt v2 notes in design D4) and HTML-to-text cleaning from the spike
-- [ ] 6.2 Implement validation + single retry with the error fed back, and marking of extraction_failed / skipped
+- [ ] 6.2 Implement validation + single retry with the error fed back, and marking of extraction_failed / skipped; refuse to extract (clear error, documents stay PENDING) when `ExtractionConfigCheck.apiKeyConfigured()` is false
 - [ ] 6.3 Implement rate normalisation (period rules, static FX table config, rate_confidence)
 - [ ] 6.4 Implement skill alias table (config) and region token → country map
 - [ ] 6.5 Wire the local ONNX embedding model and embed title+company+summary+skills
