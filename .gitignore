@@ -16,3 +16,15 @@ build/
 .vscode/
 *.iml
 .DS_Store
+
+# Maven wrapper / tooling
+.mvn/wrapper/maven-wrapper.jar
+*.iws
+*.ipr
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache

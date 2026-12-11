@@ -126,5 +126,12 @@ Greenfield; no migration. Schema managed by Flyway from V1. Rollback = drop the 
 ## Open Questions
 
 - Exact OpenRouter model slug and price; settled in the extraction spike.
-- Whether Spring AI's current MCP annotations expose progress notifications and tool annotation hints cleanly, or need the lower-level server API; settled in the client spike.
+- ~~Whether Spring AI's current MCP annotations expose progress notifications and tool annotation hints cleanly, or need the lower-level server API; settled in the client spike.~~ **Settled (spike 1, 2026-12-11):** Spring Boot 4.2.0 + Spring AI 2.1.0 (`spring-ai-starter-mcp-server-webmvc`, `protocol=STREAMABLE`, `type=SYNC`). Everything works with annotations alone, no low-level API needed:
+  - `@McpTool(annotations = @McpAnnotations(readOnlyHint…, idempotentHint…, destructiveHint…))` shows up correctly in `tools/list`;
+  - `@McpResource(uri = "x://{id}")` registers as a resource template;
+  - `@McpPrompt` with `@McpArg` works, returning `GetPromptResult`;
+  - a tool that takes `McpSyncRequestContext` can call `ctx.progress(p -> p.progress(i).total(n).message(..))`. Over streamable HTTP these are sent as SSE `notifications/progress` events *while the call is open*, then the result follows.
+  - Binding to `server.address=127.0.0.1` was confirmed: the LAN IP is refused.
+  - Spring AI 2.1 also offers `protocol=STATELESS` and `MODERN` (a newer MCP revision); STREAMABLE is kept for client compatibility.
+- **D11 conflict found in spike 1:** progress notifications belong to an open request, so they can't be sent once `refresh_sources` has returned its `run_id`. Options: (a) `refresh_sources` takes a `wait` flag: when true it stays open and streams progress until the run finishes (or a timeout, then returns `RUNNING` + `run_id`); when false it returns immediately and the client polls `get_run`. (b) Drop progress from `refresh_sources` and rely on `get_run` polling only. Recommended: (a). Decision pending; update D11 and the refresh_sources requirement once chosen.
 - Remotive category set to ingest (default: software-dev, devops-sysadmin, data).

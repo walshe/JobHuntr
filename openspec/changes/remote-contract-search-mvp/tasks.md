@@ -1,10 +1,10 @@
 ## 1. Spike: MCP clients (risk: Desktop/Code connectivity, Spring AI MCP features)
 
-- [ ] 1.1 Scaffold a Spring Boot (Java) project with the Spring AI BOM and the MCP server WebMVC starter; bind to 127.0.0.1:8080 with the endpoint at `/mcp`
-- [ ] 1.2 Add a throwaway tool, a resource template and a prompt using Spring AI MCP annotations; set readOnlyHint/idempotentHint and confirm they appear in tools/list
+- [x] 1.1 Scaffold a Spring Boot (Java) project with the Spring AI BOM and the MCP server WebMVC starter; bind to 127.0.0.1:8080 with the endpoint at `/mcp`
+- [x] 1.2 Add a throwaway tool, a resource template and a prompt using Spring AI MCP annotations; set readOnlyHint/idempotentHint and confirm they appear in tools/list
 - [ ] 1.3 Connect Claude Code (`claude mcp add --transport http`) and verify the tool, resource (@-mention) and prompt (slash command) all work
 - [ ] 1.4 Connect Claude Desktop via `npx mcp-remote http://127.0.0.1:8080/mcp` and verify the same
-- [ ] 1.5 Verify a long-running tool can send progress notifications; record findings (and any API gaps) in design.md Open Questions
+- [x] 1.5 Verify a long-running tool can send progress notifications; record findings (and any API gaps) in design.md Open Questions
 
 ## 2. Spike: extraction via OpenRouter (risk: structured output reliability, cost)
 
