@@ -131,7 +131,7 @@ class ExtractionSpikeTest {
 			}
 			oneOf("engagement", label, String.valueOf(p.engagement()), misses);
 			oneOf("work_mode", label, String.valueOf(p.workMode()), misses);
-			if (p.workMode() == ExtractedPosting.WorkMode.REMOTE) {
+			if (p.workMode() == dev.jobhuntr.domain.WorkMode.REMOTE) {
 				oneOf("remote_scope", label, String.valueOf(p.remoteScope()), misses);
 			}
 			if (label.has("regions_any")) {

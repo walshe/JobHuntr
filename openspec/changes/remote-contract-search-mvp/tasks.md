@@ -22,9 +22,9 @@
 
 ## 4. Candidate profile
 
-- [ ] 4.1 Implement profile YAML model + loader with change detection (re-read when content changes) and error capture
-- [ ] 4.2 Add a sample `profile.example.yaml`, and gitignore `profile.yaml`
-- [ ] 4.3 Tests: valid load, edit takes effect, missing/invalid file yields no defaults plus a reported error
+- [x] 4.1 Implement profile YAML model + loader with change detection (re-read when content changes) and error capture
+- [x] 4.2 Add a sample `profile.example.yaml`, and gitignore `profile.yaml`
+- [x] 4.3 Tests: valid load, edit takes effect, missing/invalid file yields no defaults plus a reported error
 
 ## 5. Source ingestion
 
