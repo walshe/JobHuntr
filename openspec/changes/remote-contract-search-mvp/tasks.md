@@ -51,10 +51,10 @@
 
 ## 7. Job store queries and status
 
-- [ ] 7.1 Implement the query builder: engagement, work modes, eligibility (country/region map, include_unclear), min rate with include_unrated, status, skills any-of, first_seen_after
-- [ ] 7.2 Implement semantic search via pgvector combined with filters; sorts relevance/newest/rate; cursor pagination
-- [ ] 7.3 Implement status change service with events, no-op on same status, bulk semantics (updated/unchanged/not_found)
-- [ ] 7.4 Integration tests covering the job-store spec scenarios (eligibility, unrated inclusion, pagination stability, status no-op)
+- [x] 7.1 Implement the query builder: engagement, work modes, eligibility (country/region map, include_unclear), min rate with include_unrated, status, skills any-of, first_seen_after
+- [x] 7.2 Implement semantic search via pgvector combined with filters; sorts relevance/newest/rate; cursor pagination
+- [x] 7.3 Implement status change service with events, no-op on same status, bulk semantics (updated/unchanged/not_found)
+- [x] 7.4 Integration tests covering the job-store spec scenarios (eligibility, unrated inclusion, pagination stability, status no-op)
 
 ## 8. MCP surface
 

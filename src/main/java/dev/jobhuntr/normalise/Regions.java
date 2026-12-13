@@ -83,6 +83,22 @@ public class Regions {
 		return regions.stream().anyMatch(r -> countriesOf(r).contains(country));
 	}
 
+	/**
+	 * Every value in allowed_regions that would admit a candidate in {@code country}: the country itself
+	 * plus each region token that includes it (IE → IE, EU, EEA, EMEA). Lets eligibility be a single
+	 * array-overlap test in SQL.
+	 */
+	public Set<String> covering(String country) {
+		Set<String> out = new LinkedHashSet<>();
+		out.add(country);
+		tokens.forEach((token, countries) -> {
+			if (countries.contains(country)) {
+				out.add(token);
+			}
+		});
+		return out;
+	}
+
 	public Result normalise(List<String> extracted) {
 		if (extracted == null) {
 			return new Result(List.of(), List.of());
