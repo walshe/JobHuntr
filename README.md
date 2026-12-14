@@ -8,6 +8,90 @@ MCP.
 Sources: Remotive, the monthly Hacker News "Who is hiring?" thread, and RSS feeds you configure
 (e.g. a JobServe saved search).
 
+## How it works
+
+JobHuntr runs locally. It pulls postings from job sources and keeps each one as a raw document. A
+cheap LLM (via OpenRouter) turns each document into structured facts, and a local model embeds it
+for semantic search. Claude uses the result through MCP tools.
+
+```mermaid
+flowchart LR
+    subgraph clients["Claude clients"]
+        CC["Claude Code"]
+        CD["Claude Desktop"]
+    end
+    CD -- stdio --> MR["mcp-remote<br/>(npx bridge)"]
+    CC -- "streamable HTTP" --> MCP
+    MR -- "streamable HTTP" --> MCP
+
+    subgraph app["JobHuntr (Spring Boot, 127.0.0.1:8080)"]
+        MCP["MCP server /mcp<br/>tools · resources · triage_new prompt"]
+        RUN["Ingestion run<br/>(one at a time)"]
+        SCHED["Scheduler<br/>every 6h"]
+        EXT["Extraction<br/>clean text → LLM → validate → normalise"]
+        EMB["Local embeddings<br/>all-MiniLM-L6-v2 (ONNX)"]
+        Q["Search & status<br/>filters + pgvector similarity"]
+        PROF["Profile<br/>search defaults, triage criteria"]
+    end
+
+    SCHED --> RUN
+    MCP -- "refresh_sources / get_run" --> RUN
+    MCP -- "search_jobs / get_job / set_job_status" --> Q
+    MCP -- "profile://me, defaults" --> PROF
+    PROF -. reads .-> YAML[("profile.yaml")]
+
+    RUN -- fetch --> SRC["Remotive API<br/>HN 'Who is hiring?' (Algolia)<br/>RSS feeds (JobServe)"]
+    RUN --> EXT
+    EXT -- "chat completion" --> OR["OpenRouter<br/>(e.g. claude-haiku-5.5)"]
+    EXT --> EMB
+
+    RUN -- "raw documents, runs" --> DB[("Postgres + pgvector<br/>(docker compose)")]
+    EXT -- "job postings + vectors" --> DB
+    Q --> DB
+```
+
+A typical session: refresh, then triage. Ingestion runs in the background, so the MCP call can either
+wait while streaming progress, or return straight away and let you poll `get_run`.
+
+```mermaid
+sequenceDiagram
+    actor U as You
+    participant C as Claude
+    participant J as JobHuntr
+    participant S as Job sources
+    participant L as OpenRouter LLM
+    participant D as Postgres
+
+    U->>C: "refresh the sources"
+    C->>J: refresh_sources(wait=true)
+    J->>D: create run (RUNNING)
+    loop each enabled source
+        J->>S: fetch listings
+        J->>D: store raw documents (content hash: unchanged ones are skipped)
+        loop each new or changed document
+            J->>L: extract structured facts
+            L-->>J: JSON (engagement, remote scope, rate, skills, …)
+            J->>J: validate, normalise rate to USD/day, embed locally
+            J->>D: upsert job posting (status NEW)
+        end
+        J-->>C: progress notification ("hn: extracting 40/423")
+    end
+    J->>D: finish run (DONE / FAILED)
+    J-->>C: run summary (per-source counts)
+
+    U->>C: /triage_new
+    C->>J: get prompt triage_new
+    J-->>C: instructions + your profile
+    C->>J: search_jobs(status=[NEW])
+    J->>D: filter by profile defaults
+    J-->>C: compact rows + applied_filters
+    C->>J: get_job(id) for unclear rows
+    C-->>U: table: SHORTLIST / LEAVE / DISMISS
+    U->>C: "yes"
+    C->>J: set_job_status(ids, DISMISSED, note)
+    J->>D: update status + history
+```
+
 ## Prerequisites
 
 - **Java 21.** Maven comes from the wrapper (`./mvnw`).
