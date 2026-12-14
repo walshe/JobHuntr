@@ -26,6 +26,18 @@ public class JobTools {
 
 	private final JobStatusService statuses;
 
+	/**
+	 * Work modes a search may ask for. UNKNOWN is left out of the schema: unknown-mode postings are
+	 * controlled by include_unclear, and the server rejects it anyway.
+	 */
+	public enum SearchWorkMode {
+		REMOTE, HYBRID, ONSITE;
+
+		static List<WorkMode> toDomain(List<SearchWorkMode> modes) {
+			return modes == null ? null : modes.stream().map(m -> m == null ? null : WorkMode.valueOf(m.name())).toList();
+		}
+	}
+
 	public JobTools(SearchJobsService search, GetJobService jobs, JobStatusService statuses) {
 		this.search = search;
 		this.jobs = jobs;
@@ -56,7 +68,7 @@ public class JobTools {
 					Default: the profile's engagements (no filter if the profile has none).""") List<Engagement> engagement,
 			@McpToolParam(required = false, description = """
 					Work modes, any-of: REMOTE, HYBRID, ONSITE. Default: the profile's work_modes, else \
-					[REMOTE]. Postings whose mode is unknown are added when include_unclear is true.""") List<WorkMode> work_modes,
+					[REMOTE]. Postings whose mode is unknown are added when include_unclear is true.""") List<SearchWorkMode> work_modes,
 			@McpToolParam(required = false, description = """
 					ISO 3166-1 alpha-2 country the user works from, e.g. IE. Keeps postings open to that \
 					country: WORLDWIDE, region-restricted to a region containing it (EU, EMEA, ...), and \
@@ -84,7 +96,7 @@ public class JobTools {
 			@McpToolParam(required = false, description = """
 					next_cursor from the previous page; repeat the other arguments unchanged.""") String cursor) {
 		return ToolResults.run("search_jobs",
-				() -> search.search(new SearchJobsService.Args(query, skills, engagement, work_modes, eligible_for,
+				() -> search.search(new SearchJobsService.Args(query, skills, engagement, SearchWorkMode.toDomain(work_modes), eligible_for,
 						include_unclear, min_rate_usd_day, include_unrated, status, first_seen_after, sort, limit,
 						cursor)));
 	}

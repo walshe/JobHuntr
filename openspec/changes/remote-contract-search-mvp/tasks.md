@@ -70,5 +70,5 @@
 
 ## 9. End-to-end check and docs
 
-- [ ] 9.1 README: prerequisites, docker-compose up, OPENROUTER_API_KEY, profile setup, Claude Code and Claude Desktop (mcp-remote) configuration, including the explicit `env.PATH` for Desktop (see design.md spike 1 findings) and the OpenRouter guardrail allowlist (design D4)
-- [ ] 9.2 Manual end-to-end: refresh_sources → get_run → search_jobs → /triage_new in Claude Code and Claude Desktop; fix issues found
+- [x] 9.1 README: prerequisites, docker-compose up, OPENROUTER_API_KEY, profile setup, Claude Code and Claude Desktop (mcp-remote) configuration, including the explicit `env.PATH` for Desktop (see design.md spike 1 findings) and the OpenRouter guardrail allowlist (design D4)
+- [x] 9.2 Manual end-to-end: refresh_sources → get_run → search_jobs → /triage_new in Claude Code and Claude Desktop; fix issues found

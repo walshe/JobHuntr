@@ -176,6 +176,8 @@ class McpSurfaceTest {
 				"min_rate_usd_day", "first_seen_after", "include_unrated");
 		assertThat(searchSchema.path("required").isEmpty()).as(searchSchema.toString()).isTrue();
 		assertThat(searchSchema.toString()).contains("FIXED_TERM"); // enum values are advertised
+		assertThat(strings(searchSchema.get("properties").get("work_modes").get("items").get("enum")))
+			.containsExactly("REMOTE", "HYBRID", "ONSITE"); // UNKNOWN is governed by include_unclear
 		JsonNode statusSchema = ToolResults.JSON.valueToTree(setStatus.inputSchema());
 		assertThat(strings(statusSchema.get("required"))).containsExactlyInAnyOrder("ids", "status");
 
