@@ -13,9 +13,11 @@ import java.util.regex.Pattern;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import dev.jobhuntr.ingestion.SourceRegistry;
 import dev.jobhuntr.ingestion.run.IngestionRunService;
+import dev.jobhuntr.ingestion.run.IngestionRunService.LiveProgress;
 import dev.jobhuntr.ingestion.run.IngestionRunService.RunStart;
 import dev.jobhuntr.ingestion.run.RunProgress;
 import dev.jobhuntr.ingestion.run.RunRepository;
+import dev.jobhuntr.ingestion.run.RunStatus;
 import dev.jobhuntr.ingestion.run.RunSummary;
 import dev.jobhuntr.ingestion.run.SourceSummary;
 import dev.jobhuntr.ingestion.run.Trigger;
@@ -42,14 +44,25 @@ public class RunTools {
 
 	private static final Pattern RUN_ID = Pattern.compile("^run_\\d+$");
 
+	/** get_run's result: the stored run plus, while it runs here, its latest progress. */
+	public record Run(String runId, String trigger, String status, Instant startedAt, Instant finishedAt,
+			List<SourceSummary> perSource, @JsonInclude(JsonInclude.Include.NON_NULL) LiveProgress progress) {
+
+		static Run of(RunSummary s, LiveProgress progress) {
+			return new Run(s.runId(), s.trigger().name(), s.status().name(), s.startedAt(), s.finishedAt(),
+					s.perSource(), progress);
+		}
+
+	}
+
 	/** refresh_sources' result: the get_run shape (when waited on) plus already_running. */
 	public record Refresh(String runId, String trigger, String status, Instant startedAt, Instant finishedAt,
-			List<SourceSummary> perSource, boolean alreadyRunning,
-			@JsonInclude(JsonInclude.Include.NON_NULL) String message) {
+			List<SourceSummary> perSource, @JsonInclude(JsonInclude.Include.NON_NULL) LiveProgress progress,
+			boolean alreadyRunning, @JsonInclude(JsonInclude.Include.NON_NULL) String message) {
 
-		static Refresh of(RunSummary s, boolean alreadyRunning, String message) {
-			return new Refresh(s.runId(), s.trigger().name(), s.status().name(), s.startedAt(), s.finishedAt(),
-					s.perSource(), alreadyRunning, message);
+		static Refresh of(Run r, boolean alreadyRunning, String message) {
+			return new Refresh(r.runId(), r.trigger(), r.status(), r.startedAt(), r.finishedAt(), r.perSource(),
+					r.progress(), alreadyRunning, message);
 		}
 
 	}
@@ -79,7 +92,8 @@ public class RunTools {
 			wait=false (default) returns {run_id, status: RUNNING, already_running} at once; poll get_run \
 			for the outcome. wait=true keeps the call open until the run ends (or wait_timeout_seconds \
 			passes), sends progress notifications while waiting, and returns the run summary in get_run's \
-			shape; on timeout it returns status RUNNING and the run carries on in the background.""",
+			shape; on timeout it returns status RUNNING with the run's latest progress, and the run carries \
+			on in the background.""",
 			annotations = @McpAnnotations(readOnlyHint = false, idempotentHint = false, destructiveHint = false,
 					openWorldHint = true))
 	public CallToolResult refreshSources(McpSyncRequestContext ctx, @McpProgressToken Object progressToken,
@@ -119,10 +133,10 @@ public class RunTools {
 				if (start.completion().isDone() || left <= 0) {
 					sent = forward(queue, ctx, sent); // events published before the end, still within the call
 					if (start.completion().isDone()) {
-						return Refresh.of(start.completion().get(), start.alreadyRunning(), null);
+						return Refresh.of(Run.of(start.completion().get(), null), start.alreadyRunning(), null);
 					}
-					RunSummary now = runs.find(start.runId()).orElseThrow();
-					return Refresh.of(now, start.alreadyRunning(), "Still running after " + timeout
+					return Refresh.of(view(runs.find(start.runId()).orElseThrow()), start.alreadyRunning(),
+							"Still running after " + timeout
 							+ "s; it continues in the background. Poll get_run with run_id " + start.runId() + ".");
 				}
 				long slice = Math.min(left, POLL.toNanos());
@@ -210,7 +224,10 @@ public class RunTools {
 	@McpTool(name = "get_run", title = "Get run", description = """
 			Get an ingestion run by id (run_ plus a number, from refresh_sources): its trigger (MANUAL or \
 			SCHEDULED), status (RUNNING, DONE or FAILED), start and finish times, and per-source counts \
-			{source, fetched, unchanged, extracted, new_jobs, failed, error}. new_jobs counts postings \
+			{source, fetched, unchanged, extracted, new_jobs, failed, error} for each source that has \
+			finished. While RUNNING it also has progress {source, message, done, total, updated_at}: the \
+			step in progress (e.g. "hn: 120/456 fetched"), the source's position in the run and when that \
+			step was reported; report it when the user asks how a run is going. new_jobs counts postings \
 			stored for the first time; find them with search_jobs status [NEW] or first_seen_after.""",
 			annotations = @McpAnnotations(readOnlyHint = true, idempotentHint = true, destructiveHint = false,
 					openWorldHint = false))
@@ -224,8 +241,14 @@ public class RunTools {
 			RunSummary s = runs.find(id)
 				.orElseThrow(() -> new ToolInputException("Run " + id
 						+ " was not found. Start one with refresh_sources, or see sources://status for recent runs."));
-			return s;
+			return view(s);
 		});
+	}
+
+	/** Live progress only for a stored RUNNING run, so a run that just finished never shows stale progress. */
+	private Run view(RunSummary s) {
+		LiveProgress p = s.status() == RunStatus.RUNNING ? service.progress(s.runId()).orElse(null) : null;
+		return Run.of(s, p);
 	}
 
 }

@@ -105,6 +105,44 @@ class IngestionRunServiceTest {
 	}
 
 	@Test
+	void progressShowsTheLatestEventOfTheRunInProgressOnly() throws Exception {
+		CountDownLatch entered = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		String src = unique("live");
+		IngestionRunService svc = service(new SourceConnector() {
+			public String id() {
+				return src;
+			}
+
+			public Discovery discover(Instant since) {
+				entered.countDown();
+				try {
+					release.await(30, TimeUnit.SECONDS);
+				}
+				catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+				return Discovery.of(List.of());
+			}
+		});
+		assertThat(svc.progress("run_0")).isEmpty();
+		IngestionRunService.RunStart run = svc.start(Trigger.MANUAL, List.of());
+		assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
+
+		IngestionRunService.LiveProgress p = svc.progress(run.runId()).orElseThrow();
+		assertThat(p.source()).isEqualTo(src);
+		assertThat(p.message()).isEqualTo(src + ": discovering");
+		assertThat(p.done()).isZero();
+		assertThat(p.total()).isEqualTo(1);
+		assertThat(p.updatedAt()).isNotNull();
+		assertThat(svc.progress("run_0")).isEmpty(); // other ids
+
+		release.countDown();
+		run.completion().get(30, TimeUnit.SECONDS);
+		assertThat(svc.progress(run.runId())).isEmpty(); // finished
+	}
+
+	@Test
 	void runOnlyTheRequestedSources() throws Exception {
 		String a = unique("a");
 		String b = unique("b");

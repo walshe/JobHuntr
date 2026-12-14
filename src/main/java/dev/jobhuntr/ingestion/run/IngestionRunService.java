@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
@@ -75,9 +76,15 @@ public class IngestionRunService {
 			AutoCloseable subscription) {
 	}
 
+	/** The latest progress event of the run in progress, and when it was published (get-run-live-progress). */
+	public record LiveProgress(String source, String message, int done, int total, Instant updatedAt) {
+	}
+
 	private static final class ActiveRun {
 
 		final String runId;
+
+		volatile LiveProgress latest;
 
 		final CompletableFuture<RunSummary> completion = new CompletableFuture<>();
 
@@ -116,6 +123,21 @@ public class IngestionRunService {
 			executor.execute(() -> execute(run, selected));
 		}
 		return new RunStart(run.runId, attach, run.completion, subscription);
+	}
+
+	/**
+	 * The latest progress of run {@code runId} if this process is executing it and it has published
+	 * anything; empty for finished runs, other ids and runs from before a restart.
+	 */
+	public Optional<LiveProgress> progress(String runId) {
+		ActiveRun run;
+		synchronized (this) {
+			run = active;
+			if (run == null || run.closed || !run.runId.equals(runId)) {
+				return Optional.empty();
+			}
+		}
+		return Optional.ofNullable(run.latest);
 	}
 
 	public List<String> unknownSources(List<String> ids) {
@@ -261,6 +283,7 @@ public class IngestionRunService {
 	}
 
 	private void publish(ActiveRun run, RunProgress p) {
+		run.latest = new LiveProgress(p.source(), p.message(), p.done(), p.total(), clock.instant());
 		for (Consumer<RunProgress> l : run.listeners) {
 			try {
 				l.accept(p);

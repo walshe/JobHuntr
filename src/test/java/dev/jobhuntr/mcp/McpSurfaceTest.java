@@ -362,11 +362,23 @@ class McpSurfaceTest {
 		assertThat(second.get("run_id").asString()).isEqualTo(runId);
 		assertThat(second.get("already_running").asBoolean()).isTrue();
 
+		// While "slow" is blocked: no finished sources yet, but live progress names it.
+		JsonNode running = awaitProgress(runId);
+		assertThat(running.get("status").asString()).isEqualTo("RUNNING");
+		assertThat(running.get("per_source").isEmpty()).isTrue();
+		JsonNode live = running.get("progress");
+		assertThat(live.get("source").asString()).isEqualTo("slow");
+		assertThat(live.get("message").asString()).isEqualTo("slow: discovering");
+		assertThat(live.get("done").asInt()).isZero();
+		assertThat(live.get("total").asInt()).isEqualTo(1);
+		assertThat(live.get("updated_at").asString()).isNotBlank();
+
 		gate.countDown();
 		JsonNode done = awaitRun(runId);
 		assertThat(done.get("status").asString()).isEqualTo("DONE");
 		assertThat(done.get("finished_at").isNull()).isFalse();
 		assertThat(done.get("per_source").get(0).get("source").asString()).isEqualTo("slow");
+		assertThat(done.has("progress")).as(done.toString()).isFalse();
 	}
 
 	@Test
@@ -393,6 +405,7 @@ class McpSurfaceTest {
 		JsonNode run = json(r);
 		assertThat(run.get("status").asString()).isEqualTo("RUNNING");
 		assertThat(run.get("message").asString()).contains("get_run");
+		assertThat(run.get("progress").get("source").asString()).isEqualTo("slow");
 		int notificationsAtReturn = progress.size();
 
 		gate.countDown();
@@ -505,6 +518,19 @@ class McpSurfaceTest {
 		while (true) {
 			JsonNode run = json(call("get_run", Map.of("run_id", runId)));
 			if (!run.get("status").asString().equals("RUNNING") || System.nanoTime() > deadline) {
+				return run;
+			}
+			sleep();
+		}
+	}
+
+	/** get_run once the run has published its first progress event (it starts asynchronously). */
+	JsonNode awaitProgress(String runId) {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+		while (true) {
+			JsonNode run = json(call("get_run", Map.of("run_id", runId)));
+			if (run.has("progress") || System.nanoTime() > deadline) {
+				assertThat(run.has("progress")).as(run.toString()).isTrue();
 				return run;
 			}
 			sleep();
