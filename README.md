@@ -62,7 +62,7 @@ If your OpenRouter workspace has guardrails that allowlist models, the extractio
 the workspace's **Model & provider access** list. Otherwise every call fails with
 `404 Model blocked by guardrail`. Changes take about a minute to apply. The default model is
 `anthropic/claude-haiku-5.5`. `openai/gpt-6-luna` also works well and costs less (see the spike
-results in `openspec/changes/remote-contract-search-mvp/design.md`, D4).
+results in `openspec/changes/archive/2026-12-14-remote-contract-search-mvp/design.md`, D4).
 
 ### 3. Create your profile
 
@@ -171,5 +171,5 @@ connector spaces its requests and skips Remotive if it was fetched in the last 5
 
 ## Design
 
-The specs, design decisions and spike results are in
-`openspec/changes/remote-contract-search-mvp/`.
+Current specs, one per capability: `openspec/specs/`. The design decisions and spike results for
+the first version are in the archived change, `openspec/changes/archive/2026-12-14-remote-contract-search-mvp/`.
