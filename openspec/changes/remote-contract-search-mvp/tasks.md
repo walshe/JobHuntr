@@ -58,15 +58,15 @@
 
 ## 8. MCP surface
 
-- [ ] 8.1 Remove spike stubs; establish tool grouping (read/write/trigger) and the shared isError error mapping
-- [ ] 8.2 Implement `search_jobs` with profile defaults, duration parsing for first_seen_after, applied_filters (with origin) and compact rows
-- [ ] 8.3 Implement `get_job` with description truncation, listings, history and extraction info
-- [ ] 8.4 Implement `set_job_status` (bulk, idempotent)
-- [ ] 8.5 Implement `refresh_sources` (async, already_running, source validation, `wait`/`wait_timeout_seconds` with progress streamed only while waiting, attach-to-running-run) and `get_run`
-- [ ] 8.6 Implement resources `profile://me`, `job://{id}` (markdown) and `sources://status`
-- [ ] 8.7 Implement the `triage_new` prompt (embedded profile, limit, autoapply)
-- [ ] 8.8 Write tool descriptions for agents (enum values, defaults, "since" semantics, id format)
-- [ ] 8.9 MCP integration tests using the Spring AI MCP client against the running server, covering the mcp-surface spec scenarios
+- [x] 8.1 Remove spike stubs; establish tool grouping (read/write/trigger) and the shared isError error mapping
+- [x] 8.2 Implement `search_jobs` with profile defaults, duration parsing for first_seen_after, applied_filters (with origin) and compact rows
+- [x] 8.3 Implement `get_job` with description truncation, listings, history and extraction info
+- [x] 8.4 Implement `set_job_status` (bulk, idempotent)
+- [x] 8.5 Implement `refresh_sources` (async, already_running, source validation, `wait`/`wait_timeout_seconds` with progress streamed only while waiting, attach-to-running-run) and `get_run`
+- [x] 8.6 Implement resources `profile://me`, `job://{id}` (markdown) and `sources://status`
+- [x] 8.7 Implement the `triage_new` prompt (embedded profile, limit, autoapply)
+- [x] 8.8 Write tool descriptions for agents (enum values, defaults, "since" semantics, id format)
+- [x] 8.9 MCP integration tests using the Spring AI MCP client against the running server, covering the mcp-surface spec scenarios
 
 ## 9. End-to-end check and docs
 

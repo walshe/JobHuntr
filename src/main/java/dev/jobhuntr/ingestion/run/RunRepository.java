@@ -75,6 +75,36 @@ public class RunRepository {
 			.map(Timestamp::toInstant);
 	}
 
+	/** A source's row in its most recent run (sources://status). */
+	public record LastRun(String runId, RunStatus runStatus, Instant startedAt, Instant finishedAt,
+			SourceSummary counts) {
+	}
+
+	/** Each source's most recent run, keyed by source id. */
+	public java.util.Map<String, LastRun> lastRunBySource() {
+		java.util.Map<String, LastRun> out = new java.util.LinkedHashMap<>();
+		jdbc.sql("""
+				select distinct on (s.source) s.source, s.fetched, s.unchanged, s.extracted, s.new_jobs, s.failed,
+				  s.error, r.id, r.status, r.started_at, r.finished_at
+				from ingestion_run_source s join ingestion_run r on r.id = s.run_id
+				order by s.source, r.seq desc""")
+			.query((rs, i) -> new LastRun(rs.getString("id"), RunStatus.valueOf(rs.getString("status")),
+					rs.getTimestamp("started_at").toInstant(),
+					rs.getTimestamp("finished_at") == null ? null : rs.getTimestamp("finished_at").toInstant(),
+					new SourceSummary(rs.getString("source"), rs.getInt("fetched"), rs.getInt("unchanged"),
+							rs.getInt("extracted"), rs.getInt("new_jobs"), rs.getInt("failed"), rs.getString("error"))))
+			.list()
+			.forEach(l -> out.put(l.counts().source(), l));
+		return out;
+	}
+
+	/** The run in progress, if any. */
+	public Optional<String> running() {
+		return jdbc.sql("select id from ingestion_run where status = 'RUNNING' order by seq desc limit 1")
+			.query(String.class)
+			.optional();
+	}
+
 	public Optional<RunSummary> find(String runId) {
 		return jdbc.sql("select id, trigger, status, started_at, finished_at from ingestion_run where id = :id")
 			.param("id", runId)
