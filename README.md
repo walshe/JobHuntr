@@ -279,8 +279,8 @@ one step that depends on an LLM, so it has an eval, `ExtractionEvalTest`, which 
   cost, instead of relying on general leaderboards or list prices. It's how the default model was
   chosen (see [Choosing a model](#choosing-a-model)).
 
-**Dataset.** `src/test/resources/eval/extraction/` has 40 real postings: 15 HN comments (including 2
-that aren't jobs), 9 Remotive listings, 8 JobServe RSS items, 3 from We Work Remotely, 3 from Jobicy
+**Dataset.** `src/test/resources/eval/extraction/` has 43 real postings: 15 HN comments (including 2
+that aren't jobs), 9 Remotive listings, 8 JobServe RSS items, 6 from We Work Remotely, 3 from Jobicy
 and 2 from Himalayas. Some of the newer ones state their location only in a feed field (e.g. a
 Mozilla contract whose text never mentions the UK), which tests that feed fields reach the model. The ground truth is in
 `labels.json`, labelled by hand. Where a posting is ambiguous, a field lists every acceptable
@@ -298,7 +298,7 @@ doesn't look cheaper.
 
 **Pass marks.** Parse failures ≤ 5%, because a posting that can't be parsed is lost to search.
 `is_job` ≥ 95%, because it decides whether a posting is kept at all. Every other field ≥ 90%. On
-40 documents, that's at most two `is_job` misses and about four misses per other field.
+43 documents, that's at most two `is_job` misses and about four misses per other field.
 `ExtractionEvalScoringTest` covers the scorer, the pass marks and the cost column without calling a
 model, so it runs in the normal build.
 
@@ -338,10 +338,8 @@ posting every time: "Remote with occasional travel", which it read as `HYBRID` w
 says occasional travel is remote, so prompt `extract-v3` spells that out (in-person days at most
 about monthly count as REMOTE).
 
-**Latest results** (prompt `extract-v3`, all 40 postings): Gemma 4 26B scored **0 misses in 3 of
-4 runs**, at about $0.33 per 1000 postings. The other run missed one posting that gives both a
-country and timezones, which v3 now says is REGION_RESTRICTED. Mistral Small 3.2 also passed (3
-misses).
+**Latest results** (prompt `extract-v4`, all 43 postings): Gemma 4 26B scored **0 misses in both
+runs**, at about $0.34 per 1000 postings. Mistral Small 3.2 also passed (4 misses).
 
 Models that failed, and why:
 
@@ -373,6 +371,14 @@ What the comparison showed:
 - **The eval caught a real eligibility bug in a feed.** We Work Remotely's `region` field says
   "Anywhere in the World" even on postings that say "US based applicants only", so `extract-v3`
   takes eligibility from the job text and uses that field only as a fallback.
+- **...and then a second one, in production data.** After re-extracting with `extract-v3`, 19 of 45
+  WWR postings were marked worldwide, most wrongly. WWR states each posting's location in a
+  `country` field and a "Headquarters: Remote - United States" line, and the model was reading the
+  latter as the company's office. `extract-v4` says so explicitly, and three such postings joined
+  the eval. Even then, Gemma marked GitLab's posting worldwide in one run of two, because of the
+  company-wide line "we hire in countries around the world". So the `country` field is now
+  enforced in code. Its flag emojis encode the ISO code directly. When a model is unreliable on a
+  rule that's cheap to check, check it in code.
 - **32 postings is a small sample.** A difference of one miss is within noise, so the finalists
   were run several times, and the choice rests on consistency and cost as much as on accuracy.
 

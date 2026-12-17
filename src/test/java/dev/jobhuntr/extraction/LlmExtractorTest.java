@@ -50,7 +50,7 @@ class LlmExtractorTest {
 				return new ChatResponse(List.of(new Generation(new AssistantMessage(reply))));
 			}
 		};
-		return new LlmExtractor(ChatClient.builder(model), new ClassPathResource("prompts/extract-v3.st"), "test/model");
+		return new LlmExtractor(ChatClient.builder(model), new ClassPathResource("prompts/extract-v4.st"), "test/model");
 	}
 
 	final RawDocument doc = RawDocument.of("hn", "1", "https://example.test", Instant.now(), "text/html",
@@ -82,7 +82,7 @@ class LlmExtractorTest {
 				throw new IllegalStateException("429 Too Many Requests");
 			}
 		};
-		LlmExtractor.Outcome o = new LlmExtractor(ChatClient.builder(down), new ClassPathResource("prompts/extract-v3.st"),
+		LlmExtractor.Outcome o = new LlmExtractor(ChatClient.builder(down), new ClassPathResource("prompts/extract-v4.st"),
 				"test/model")
 			.extract(doc);
 		assertThat(o.ok()).isFalse();
@@ -113,8 +113,40 @@ class LlmExtractorTest {
 	}
 
 	@Test
+	void valueOutsideAnEnumIsTreatedAsNotStated() throws Exception {
+		String noRate = VALID.replace("\"rateText\":\"€600/day\",\"rateMin\":600,\"rateMax\":600,\"currency\":\"EUR\",\"ratePeriod\":\"DAY\"",
+				"\"rateText\":null,\"rateMin\":null,\"rateMax\":null,\"currency\":null,\"ratePeriod\":\"UNKNOWN\"")
+			.replace("\"rateConfidence\":\"STATED\"", "\"rateConfidence\":\"NONE\"")
+			.replace("\"workMode\":\"REMOTE\"", "\"workMode\":\"FLEXIBLE\"");
+		LlmExtractor.Outcome o = extractor("```json\n" + noRate + "\n```").extract(doc);
+		assertThat(o.ok()).isTrue();
+		assertThat(o.attempts()).isEqualTo(1);
+		assertThat(o.posting().ratePeriod()).isNull();
+		assertThat(o.posting().workMode()).isEqualTo(dev.jobhuntr.domain.WorkMode.UNKNOWN);
+		assertThat(o.posting().warnings()).anyMatch(w -> w.startsWith("ratePeriod \"UNKNOWN\""))
+			.anyMatch(w -> w.startsWith("workMode \"FLEXIBLE\""));
+	}
+
+	@Test
+	void enumValuesInAnotherCaseAreAccepted() throws Exception {
+		LlmExtractor.Outcome o = extractor(VALID.replace("\"DAY\"", "\"day\"")).extract(doc);
+		assertThat(o.ok()).isTrue();
+		assertThat(o.posting().ratePeriod()).isEqualTo(ExtractedPosting.RatePeriod.DAY);
+		assertThat(o.posting().warnings()).isEmpty();
+	}
+
+	@Test
+	void aRateWithAnUnknownPeriodStillFailsValidation() throws Exception {
+		String bad = VALID.replace("\"ratePeriod\":\"DAY\"", "\"ratePeriod\":\"SPRINT\"");
+		LlmExtractor.Outcome o = extractor(bad, VALID).extract(doc);
+		assertThat(o.ok()).isTrue();
+		assertThat(o.attempts()).isEqualTo(2);
+		assertThat(userMessages.get(1)).contains("a rate needs currency and ratePeriod");
+	}
+
+	@Test
 	void versionCombinesPromptAndModel() throws Exception {
-		assertThat(extractor().version()).isEqualTo("extract-v3/test/model");
+		assertThat(extractor().version()).isEqualTo("extract-v4/test/model");
 	}
 
 }

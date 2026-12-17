@@ -26,7 +26,9 @@ The rule in `extract-v4`, for source `weworkremotely`:
 3. The job text can override only to be more specific (e.g. a list of US states, still REGION_RESTRICTED [US]) or to say explicitly that any country is fine. "Remote" alone is not that.
 4. `region: Anywhere in the World` is ignored when 1 or 2 applies.
 
-*Alternative: do it in code* (parse `country`, map names to ISO codes, overwrite `allowed_regions`). It is more deterministic, but it bypasses the model where the text is genuinely more specific. It also needs a name-to-code table for flag-prefixed country names. Keep it in the prompt, measured by the eval, and revisit if the eval or spot checks show the model ignoring the rule.
+*Update during implementation:* with the prompt rule alone, Gemma still marked the GitLab item WORLDWIDE in 1 run of 2. Its text has company-wide boilerplate ("GitLab hires new team members in countries around the world"). The prompt now says such statements don't count, and `BoardLocation` also enforces the `country` field in code. When the model answers WORLDWIDE or UNCLEAR for a WWR item whose `country` names countries, the scope becomes REGION_RESTRICTED to them, with a warning. The flag emojis in that field encode the ISO code directly (🇬🇧 = G, B), so no name table is needed. Plain English names are matched as a fallback. The Headquarters line stays prompt-only, because its wording varies too much to parse safely.
+
+*Alternative considered first: do it all in code* (parse `country`, map names to ISO codes, overwrite `allowed_regions`). It is more deterministic, but it bypasses the model where the text is genuinely more specific. It also needs a name-to-code table for flag-prefixed country names. Keep it in the prompt, measured by the eval, and revisit if the eval or spot checks show the model ignoring the rule.
 
 *Risk:* for some companies the Headquarters line may really be the office (e.g. "Headquarters: Elvoro", which is the company name). The rule applies only when the line includes "Remote" or the `country` field agrees, so a bare company or city name doesn't restrict.
 

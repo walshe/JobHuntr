@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import dev.jobhuntr.domain.Engagement;
+import dev.jobhuntr.domain.WorkMode;
 import dev.jobhuntr.ingestion.RawDocument;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.metadata.Usage;
@@ -14,6 +16,10 @@ import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * LLM extractor (design D4): prompt-based structured output via BeanOutputConverter, validation, and
@@ -23,7 +29,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class LlmExtractor implements Extractor {
 
-	public static final String PROMPT_VERSION = "extract-v3";
+	public static final String PROMPT_VERSION = "extract-v4";
 
 	private static final int MAX_INPUT_CHARS = 12_000;
 
@@ -41,6 +47,19 @@ public class LlmExtractor implements Extractor {
 	private final BeanOutputConverter<ExtractedPosting> converter = new BeanOutputConverter<>(ExtractedPosting.class);
 
 	private final String model;
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	/** Enum fields of {@link ExtractedPosting}, with the value that means "not stated" (null if none). */
+	private static final Map<String, EnumField> ENUM_FIELDS = Map.of(
+			"engagement", new EnumField(Engagement.class, "UNKNOWN"),
+			"workMode", new EnumField(WorkMode.class, "UNKNOWN"),
+			"ratePeriod", new EnumField(ExtractedPosting.RatePeriod.class, null),
+			"rateConfidence", new EnumField(ExtractedPosting.RateConfidence.class, null),
+			"remoteScope", new EnumField(ExtractedPosting.RemoteScope.class, null));
+
+	private record EnumField(Class<? extends Enum<?>> type, String notStated) {
+	}
 
 	public LlmExtractor(ChatClient.Builder builder,
 			@Value("classpath:prompts/" + PROMPT_VERSION + ".st") Resource prompt,
@@ -120,10 +139,10 @@ public class LlmExtractor implements Extractor {
 					continue;
 				}
 				String content = resp.getResult().getOutput().getText();
-				ExtractedPosting p = converter.convert(content);
+				ExtractedPosting p = converter.convert(cleanEnums(content));
 				List<String> problems = validate(p);
 				if (problems.isEmpty()) {
-					return new Outcome(p, attempt, null, in, out, System.currentTimeMillis() - start);
+					return new Outcome(BoardLocation.apply(doc, p), attempt, null, in, out, System.currentTimeMillis() - start);
 				}
 				error = String.join("; ", problems);
 			}
@@ -132,6 +151,66 @@ public class LlmExtractor implements Extractor {
 			}
 		}
 		return new Outcome(null, 2, error, in, out, System.currentTimeMillis() - start);
+	}
+
+	/**
+	 * Spec "Validation and retry": an enum value outside the allowed set (e.g. ratePeriod "UNKNOWN")
+	 * is treated as not stated, with a warning, rather than failing the whole document. Case is
+	 * forgiven. Anything that isn't a JSON object is returned unchanged for the converter to report.
+	 */
+	static String cleanEnums(String content) {
+		if (content == null) {
+			return null;
+		}
+		int from = content.indexOf('{');
+		int to = content.lastIndexOf('}');
+		if (from < 0 || to < from) {
+			return content;
+		}
+		JsonNode root;
+		try {
+			root = JSON.readTree(content.substring(from, to + 1));
+		}
+		catch (RuntimeException e) {
+			return content;
+		}
+		if (!(root instanceof ObjectNode obj)) {
+			return content;
+		}
+		List<String> notes = new ArrayList<>();
+		boolean[] changed = { false };
+		ENUM_FIELDS.forEach((field, spec) -> {
+			JsonNode v = obj.get(field);
+			if (v == null || v.isNull()) {
+				return;
+			}
+			String text = v.isString() ? v.stringValue().trim() : v.toString();
+			for (Enum<?> c : spec.type().getEnumConstants()) {
+				if (c.name().equalsIgnoreCase(text)) {
+					if (!c.name().equals(text) || !v.isString()) {
+						obj.put(field, c.name());
+						changed[0] = true;
+					}
+					return;
+				}
+			}
+			if (spec.notStated() == null) {
+				obj.putNull(field);
+			}
+			else {
+				obj.put(field, spec.notStated());
+			}
+			notes.add(field + " \"" + abbreviate(text, 40) + "\" is not an allowed value; treated as not stated");
+		});
+		if (notes.isEmpty() && !changed[0]) {
+			return content;
+		}
+		if (!notes.isEmpty()) {
+			JsonNode w = obj.get("warnings");
+			ArrayNode warnings = w instanceof ArrayNode a ? a : obj.putArray("warnings");
+			notes.forEach(warnings::add);
+		}
+		return JSON.writeValueAsString(obj);
 	}
 
 	static List<String> validate(ExtractedPosting p) {
