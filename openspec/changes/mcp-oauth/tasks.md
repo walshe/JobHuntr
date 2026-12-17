@@ -1,0 +1,111 @@
+## 1. Spike: Claude Code and mcp-remote against the library samples
+
+- [ ] 1.1 Run `mcp-security` 0.1.15's sample authorization server and sample MCP server (`samples/`) locally. Connect Claude Code to the sample server, then connect `mcp-remote` to it. For each client, record in the change folder (`spike-notes.md`):
+  - the redirect URI it registers
+  - whether it sends `resource` and `scope`
+  - which metadata path it fetches
+  - whether its tokens survive a client restart
+- [ ] 1.2 Confirm that the library builds and runs with Spring Boot 4.2 and Spring AI 2.1.0, our versions. If it doesn't, note the conflict and decide before going on: pin a different version, or use plain Spring Security for the resource server.
+- [ ] 1.3 Register a GitHub OAuth app for local development (callback `http://127.0.0.1:9000/login/oauth2/code/github`). Check that GitHub accepts the `127.0.0.1` callback, and note your numeric GitHub user ID (`gh api user --jq .id`).
+- [ ] 1.4 Update design.md's Open Questions with what the spike found. If a decision changes, update the decision too.
+
+## 2. Security switch in JobHuntr (off mode first)
+
+- [ ] 2.1 Add the dependencies:
+  - `spring-boot-starter-security`
+  - `spring-boot-starter-oauth2-resource-server`
+  - `org.springaicommunity:mcp-server-security:0.1.15`
+  - `spring-security-test` (test scope)
+- [ ] 2.2 Add `jobhuntr.mcp.auth.enabled` (`${JOBHUNTR_MCP_AUTH:false}`), `jobhuntr.mcp.auth.issuer` (`${JOBHUNTR_AUTH_ISSUER:http://127.0.0.1:9000}`) and `jobhuntr.mcp.auth.resource` (default `http://127.0.0.1:8080/mcp`) to `application.properties`.
+- [ ] 2.3 Off-mode `SecurityFilterChain`, used when the switch is false:
+  - permits all requests
+  - turns off CSRF, HTTP Basic, form login and sessions
+  - excludes the auto-configured user that has a generated password
+  - logs the mode at startup
+- [ ] 2.4 Check that the full existing test suite passes unchanged in off mode. Add a test that `/.well-known/oauth-protected-resource` returns 404 when off.
+
+## 3. Resource server (on mode)
+
+- [ ] 3.1 On-mode `SecurityFilterChain` using `McpServerOAuth2Configurer`:
+  - issuer resolved lazily (D3)
+  - `validateAudienceClaim(true)` against the configured resource
+  - CSRF off
+  - stateless
+  - startup log names the issuer
+- [ ] 3.2 Make sure Protected Resource Metadata is served at both the root and the `/mcp` path-specific locations, with `scopes_supported`. Add whichever one the library doesn't serve.
+- [ ] 3.3 Tests (MockMvc, on mode):
+  - no token gives 401, and `WWW-Authenticate` carries `resource_metadata`
+  - the metadata document has the right `resource` and `authorization_servers`
+  - a token with the wrong `aud` gives 401
+  - an expired token gives 401
+  - the app starts with the issuer unreachable
+
+## 4. Scopes from tool groups
+
+- [ ] 4.1 Add `McpScopeAspect`, active only when auth is on:
+  - It wraps `@McpTool`, `@McpResource` and `@McpPrompt` methods.
+  - It maps `@ToolGroup` to `jobs:read`, `jobs:write` or `jobs:trigger`; resources and prompts count as read.
+  - If the current authentication lacks the scope, it returns the tool-error result, or an MCP error for resources and prompts, without calling the method.
+- [ ] 4.2 Extend `ToolGroupTest`, or add a test, so that every `@McpTool` method's group resolves to a scope.
+- [ ] 4.3 Integration tests with `jwt()` tokens:
+  - `jobs:read` can call search_jobs
+  - `jobs:read` calling set_job_status gets an error naming `jobs:write`, and the status is unchanged
+  - `jobs:read jobs:write` calling refresh_sources gets an error naming `jobs:trigger`, and no run starts
+  - resources and the prompt need `jobs:read`
+
+## 5. Authorization server app (`auth-server/`)
+
+- [ ] 5.1 Scaffold a standalone Spring Boot 4.2 project in `auth-server/`:
+  - its own `pom.xml`, using the root Maven wrapper with `-f auth-server/pom.xml`
+  - `server.address=127.0.0.1`, port 9000
+  - a distinct session cookie name
+  - depends on Spring Security's authorization server and `mcp-authorization-server:0.1.15`
+- [ ] 5.2 Security configuration:
+  - `McpAuthorizationServerConfigurer` with DCR on
+  - the localhost wildcard-port redirect validator, so only loopback redirects are accepted
+  - public clients only, PKCE S256 required
+  - scopes `jobs:read`, `jobs:write`, `jobs:trigger`, and all three when none are requested
+  - GitHub `oauth2Login` as the login step, followed by the consent page
+- [ ] 5.3 Token customiser:
+  - `aud` is the requested `resource`, falling back to the configured MCP resource URL
+  - `scope` is the granted scopes
+  - access tokens live 1 hour, refresh tokens 30 days, and refresh tokens are issued to PKCE public clients
+- [ ] 5.4 GitHub login:
+  - an `oauth2Login` client registration from `JOBHUNTR_GITHUB_CLIENT_ID` and `JOBHUNTR_GITHUB_CLIENT_SECRET`
+  - a user service that admits only IDs in `JOBHUNTR_ALLOWED_GITHUB_IDS` and refuses the rest with an access-denied page
+  - `sub = github:<id>` and a `login` claim in issued tokens
+  - INFO audit lines for logins, refusals and token issuance
+  - fail at startup when any of the three settings is missing or the allowlist is empty
+- [ ] 5.5 Persistence:
+  - Flyway migrations in schema `authserver` for registered clients, authorizations and consents, using Spring Security's JDBC schemas
+  - JDBC repositories for each
+  - the datasource is the existing Postgres on 127.0.0.1:5433
+- [ ] 5.6 Signing key: RSA JWK generated on first start into `~/.cache/jobhuntr/auth-server/jwk.json` with owner-only permissions, and reused after that.
+- [ ] 5.7 Tests (Testcontainers Postgres):
+  - the metadata endpoint advertises S256 and `registration_endpoint`
+  - DCR with a loopback redirect returns a `client_id` and no secret
+  - a non-loopback redirect is rejected
+  - authorization without `code_challenge` is rejected
+  - an unauthenticated authorize request redirects to GitHub
+  - with an allowlisted GitHub user simulated through `oauth2Login()`, the full code + PKCE exchange returns a JWT with the expected `aud`, the scopes, `sub = github:<id>` and a refresh token
+  - a GitHub user who isn't on the allowlist is refused and gets no code
+  - a refresh works after the application context restarts, because the key and clients are persisted
+
+## 6. End to end and docs
+
+- [ ] 6.1 Manual run with auth on. Steps:
+  1. Start auth-server.
+  2. Start JobHuntr with `JOBHUNTR_MCP_AUTH=true`.
+  3. Connect Claude Code and log in with GitHub in the browser. Also check that a second GitHub account that isn't on the allowlist is refused.
+  4. Call search_jobs and set_job_status.
+  5. Restart both servers and confirm Claude Code still works without logging in again.
+  6. Repeat with Claude Desktop via `mcp-remote`.
+- [ ] 6.2 Manual run with auth off: today's setup works with no changes on the client side.
+- [ ] 6.3 `.env.example`: add `JOBHUNTR_MCP_AUTH`, `JOBHUNTR_AUTH_ISSUER`, `JOBHUNTR_GITHUB_CLIENT_ID`, `JOBHUNTR_GITHUB_CLIENT_SECRET`, `JOBHUNTR_ALLOWED_GITHUB_IDS`, with comments, plus how to register the GitHub OAuth app.
+- [ ] 6.4 README:
+  - an "Optional: OAuth for MCP" section with the switch, start order and client notes
+  - the discovery and login sequence diagram
+  - a troubleshooting tip: 401 everywhere means auth-server isn't running, or the client has stale tokens
+  - an update to the Tech stack table
+  - an update to the "no authentication" note in the MCP section
+- [ ] 6.5 `openspec validate mcp-oauth`, then the full test suite for both projects.
