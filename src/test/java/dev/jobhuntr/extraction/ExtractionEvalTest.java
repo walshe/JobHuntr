@@ -25,40 +25,63 @@ import org.springframework.context.annotation.Import;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import static org.junit.jupiter.api.Assertions.fail;
+
 /**
- * Spike 2 (tasks 2.3/2.4): runs the draft extractor over hand-labelled fixtures for each model and
- * scores it. Makes paid OpenRouter calls, so it only runs when asked:
+ * Extraction eval: runs {@link LlmExtractor} over a hand-labelled golden dataset
+ * ({@code src/test/resources/eval/extraction/}, ground truth in {@code labels.json}) for one or more
+ * models, scores each field by deterministic matching, and fails if any model falls below the pass
+ * marks in {@link #MIN_ACCURACY} / {@link #MAX_PARSE_FAILURE_RATE}. Makes paid OpenRouter calls, so it
+ * only runs when asked:
  *
- * <pre>./mvnw test -Dtest=ExtractionSpikeTest -Dspike=true -Dspike.models=a/b,c/d</pre>
+ * <pre>./mvnw test -Dtest=ExtractionEvalTest -Deval=true -Deval.models=a/b,c/d</pre>
  *
- * Writes a markdown report and per-document JSON to target/spike/.
+ * Add {@code -Deval.gate=false} to compare models without failing the build. Writes a markdown report
+ * and per-document JSON to target/eval/.
  */
-@EnabledIfSystemProperty(named = "spike", matches = "true")
+@EnabledIfSystemProperty(named = "eval", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @Import(TestcontainersConfiguration.class)
-class ExtractionSpikeTest {
+class ExtractionEvalTest {
 
-	private static final Path FIXTURES = Path.of("src/test/resources/fixtures/extraction");
+	private static final Path DATASET = Path.of("src/test/resources/eval/extraction");
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	static final List<String> FIELDS = List.of("is_job", "engagement", "work_mode", "remote_scope", "regions", "rate");
+
+	/**
+	 * Minimum share of labelled values each field must get right. is_job gates whether a posting is
+	 * kept at all, so it allows at most one miss in 32; the other fields allow about three.
+	 */
+	static final Map<String, Double> MIN_ACCURACY = Map.of("is_job", 0.95, "engagement", 0.90, "work_mode", 0.90,
+			"remote_scope", 0.90, "regions", 0.90, "rate", 0.90);
+
+	/** Documents that still fail to parse after the retry are marked extraction_failed and lost to search. */
+	static final double MAX_PARSE_FAILURE_RATE = 0.05;
 
 	@Autowired
 	LlmExtractor extractor;
 
 	@Test
-	void compareModels() throws Exception {
-		JsonNode labels = JSON.readTree(FIXTURES.resolve("labels.json").toFile());
+	void extractionMeetsPassMarks() throws Exception {
+		JsonNode labels = JSON.readTree(DATASET.resolve("labels.json").toFile());
 		List<Path> files;
-		try (Stream<Path> s = Files.list(FIXTURES)) {
+		try (Stream<Path> s = Files.list(DATASET)) {
 			files = s.filter(p -> p.toString().endsWith(".json") && !p.endsWith("labels.json")).sorted().toList();
 		}
-		String[] models = System.getProperty("spike.models", "anthropic/claude-haiku-5.5").split(",");
-		Path outDir = Files.createDirectories(Path.of("target/spike"));
-		StringBuilder report = new StringBuilder("# Extraction spike results (" + Instant.now() + ")\n\n");
-		report.append("Prompt: ").append(LlmExtractor.PROMPT_VERSION).append(", documents: ").append(files.size()).append("\n\n");
-		report.append("| model | parse fail | retries | is_job | engagement | work_mode | remote_scope | regions | rate | avg in tok | avg out tok | avg s |\n");
-		report.append("|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+		String[] models = System.getProperty("eval.models", "anthropic/claude-haiku-5.5").split(",");
+		boolean gate = !"false".equals(System.getProperty("eval.gate"));
+		Path outDir = Files.createDirectories(Path.of("target/eval"));
+		StringBuilder report = new StringBuilder("# Extraction eval results (" + Instant.now() + ")\n\n");
+		report.append("Prompt: ").append(LlmExtractor.PROMPT_VERSION).append(", documents: ").append(files.size())
+			.append(", pass marks: parse fail ≤ ").append(pct(MAX_PARSE_FAILURE_RATE)).append(", is_job ≥ ")
+			.append(pct(MIN_ACCURACY.get("is_job"))).append(", other fields ≥ ").append(pct(MIN_ACCURACY.get("rate")))
+			.append("\n\n");
+		report.append("| model | result | parse fail | retries | is_job | engagement | work_mode | remote_scope | regions | rate | avg in tok | avg out tok | avg s |\n");
+		report.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
 		StringBuilder details = new StringBuilder();
+		List<String> failures = new ArrayList<>();
 
 		for (String model : models) {
 			Map<String, LlmExtractor.Outcome> outcomes = runAll(files, model.trim());
@@ -76,11 +99,24 @@ class ExtractionSpikeTest {
 			}
 			Files.writeString(outDir.resolve(model.trim().replace('/', '_') + ".json"),
 					JSON.writerWithDefaultPrettyPrinter().writeValueAsString(dump));
-			report.append(sc.row(model.trim(), outcomes.values())).append("\n");
+			List<String> below = sc.belowPassMarks(files.size());
+			below.forEach(b -> failures.add(model.trim() + ": " + b));
+			report.append(sc.row(model.trim(), below.isEmpty(), outcomes.values())).append("\n");
 		}
 		report.append("\n### Misses\n").append(details);
+		if (!failures.isEmpty()) {
+			report.append("\n### Below pass marks\n\n");
+			failures.forEach(f -> report.append("- ").append(f).append("\n"));
+		}
 		Files.writeString(outDir.resolve("report.md"), report.toString());
 		System.out.println(report);
+		if (gate && !failures.isEmpty()) {
+			fail("Extraction eval below pass marks (report: target/eval/report.md):\n  " + String.join("\n  ", failures));
+		}
+	}
+
+	static String pct(double v) {
+		return String.format(Locale.ROOT, "%.0f%%", v * 100);
 	}
 
 	private Map<String, LlmExtractor.Outcome> runAll(List<Path> files, String model) throws Exception {
@@ -192,13 +228,29 @@ class ExtractionSpikeTest {
 			}
 		}
 
-		String row(String model, java.util.Collection<LlmExtractor.Outcome> outcomes) {
+		/** One line per pass mark this model missed; empty if it passed. */
+		List<String> belowPassMarks(int documents) {
+			List<String> below = new ArrayList<>();
+			if (parseFail > documents * MAX_PARSE_FAILURE_RATE) {
+				below.add("parse failures " + parseFail + "/" + documents + " > " + pct(MAX_PARSE_FAILURE_RATE));
+			}
+			for (String f : FIELDS) {
+				int[] c = fields.getOrDefault(f, new int[2]);
+				double min = MIN_ACCURACY.get(f);
+				if (c[1] > 0 && c[0] < c[1] * min) {
+					below.add(f + " " + c[0] + "/" + c[1] + " < " + pct(min));
+				}
+			}
+			return below;
+		}
+
+		String row(String model, boolean passed, java.util.Collection<LlmExtractor.Outcome> outcomes) {
 			double in = outcomes.stream().mapToLong(LlmExtractor.Outcome::promptTokens).average().orElse(0);
 			double out = outcomes.stream().mapToLong(LlmExtractor.Outcome::completionTokens).average().orElse(0);
 			double secs = outcomes.stream().mapToLong(LlmExtractor.Outcome::millis).average().orElse(0) / 1000.0;
-			StringBuilder sb = new StringBuilder("| ").append(model).append(" | ").append(parseFail).append("/")
-				.append(outcomes.size()).append(" | ").append(retries);
-			for (String f : List.of("is_job", "engagement", "work_mode", "remote_scope", "regions", "rate")) {
+			StringBuilder sb = new StringBuilder("| ").append(model).append(" | ").append(passed ? "PASS" : "FAIL")
+				.append(" | ").append(parseFail).append("/").append(outcomes.size()).append(" | ").append(retries);
+			for (String f : FIELDS) {
 				int[] c = fields.getOrDefault(f, new int[2]);
 				sb.append(" | ").append(c[0]).append("/").append(c[1]);
 			}

@@ -1,5 +1,5 @@
 {
-  "_comment": "Spike 2 ground truth, hand-labelled 2026-12-11. Lists are acceptable alternatives for ambiguous postings; a field that is absent isn't scored. rate: null means no numeric rate is stated (expect rate_confidence NONE). rate.max is matched against the extracted rate_max, or rate_min when there's no max (±1%). regions_any: at least one of these must appear in allowed_regions (GB and UK are treated as the same). remote_scope is only scored when work_mode is REMOTE.",
+  "_comment": "Golden dataset for ExtractionEvalTest, hand-labelled 2026-12-11. Lists are acceptable alternatives for ambiguous postings; a field that is absent isn't scored. rate: null means no numeric rate is stated (expect rate_confidence NONE). rate.max is matched against the extracted rate_max, or rate_min when there's no max (±1%). regions_any: at least one of these must appear in allowed_regions (GB and UK are treated as the same). remote_scope is only scored when work_mode is REMOTE.",
 
   "hn-50716612.json": {"is_job": true, "engagement": ["PERMANENT", "UNKNOWN"], "work_mode": ["REMOTE"], "remote_scope": ["REGION_RESTRICTED", "TIMEZONE_RESTRICTED"], "regions_any": ["US"], "rate": null},
   "hn-50716636.json": {"is_job": true, "engagement": ["CONTRACT", "FREELANCE"], "work_mode": ["REMOTE"], "remote_scope": ["WORLDWIDE"], "rate": null},

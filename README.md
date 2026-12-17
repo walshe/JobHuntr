@@ -146,7 +146,7 @@ Optional settings:
 If your OpenRouter workspace has guardrails that allowlist models, the extraction model must be in
 the workspace's **Model & provider access** list. Otherwise every call fails with
 `404 Model blocked by guardrail`. Changes take about a minute to apply. The default model is
-`anthropic/claude-haiku-5.5`. `openai/gpt-6-luna` also works well and costs less (see the spike
+`anthropic/claude-haiku-5.5`. `openai/gpt-6-luna` also works well and costs less (see [Evals](#evals) and the
 results in `openspec/changes/archive/2026-12-14-remote-contract-search-mvp/design.md`, D4).
 
 ### 3. Create your profile
@@ -254,7 +254,64 @@ A typical session:
 Remotive asks API users to fetch at most 4 times a day and to credit it as the source. The
 connector spaces its requests and skips Remotive if it was fetched in the last 5 hours.
 
+## Evals
+
+Extraction (turning a raw posting into the structured record that search and triage rely on) is the
+one step that depends on an LLM, so it has an eval: `ExtractionEvalTest` runs the extractor over a
+golden dataset and fails if a model drops below the pass marks.
+
+**Dataset.** `src/test/resources/eval/extraction/` has 32 real postings: 15 HN comments (including 2
+that aren't jobs), 9 Remotive listings and 8 JobServe RSS items. The ground truth is in
+`labels.json`, labelled by hand. Where a posting is ambiguous, a field lists every acceptable
+answer (e.g. a post that never says "contract" or "permanent" accepts `PERMANENT` or `UNKNOWN`).
+A field with no label isn't scored.
+
+**Scoring.** Matching is deterministic, field by field: `is_job`, `engagement`, `work_mode`,
+`remote_scope` (only when remote), allowed regions (at least one expected region present, UK
+treated as GB) and rate (currency, period, and amount within ±1%). It doesn't use an LLM as judge:
+every field is an enum, a country code or a number, so exact matching is cheaper, repeatable and
+stricter. The report also records parse failures, retries, tokens and time per document.
+
+**Pass marks.** Parse failures ≤ 5%. `is_job` ≥ 95%, because it decides whether a posting is
+kept at all. Every other field ≥ 90%. On 32 documents, that's at most one `is_job` miss and about
+three misses per other field. `ExtractionEvalScoringTest` covers the scorer and the pass marks
+without calling a model, so it runs in the normal build.
+
+**Running it.** It makes paid OpenRouter calls (a few cents per model) and needs Docker, so it runs
+only when asked:
+
+```sh
+./mvnw test -Dtest=ExtractionEvalTest -Deval=true                       # default model
+./mvnw test -Dtest=ExtractionEvalTest -Deval=true \
+  -Deval.models=anthropic/claude-haiku-5.5,openai/gpt-6-luna -Deval.gate=false   # compare models, report only
+```
+
+It writes `target/eval/report.md` (a table per model plus every miss) and the raw output for each
+document. Run it after changing the prompt (`LlmExtractor.PROMPT_VERSION`) or the model.
+
+**Latest results** (2026-12-17, prompt `extract-v2`):
+
+| model | result | parse fail | is_job | engagement | work_mode | remote_scope | regions | rate | avg out tok | avg s |
+|---|---|---|---|---|---|---|---|---|---|---|
+| anthropic/claude-haiku-5.5 (default) | PASS | 0/32 | 32/32 | 28/29 | 30/30 | 18/18 | 19/19 | 30/30 | 1008 | 4.9 |
+| openai/gpt-6-luna | PASS | 0/32 | 32/32 | 29/29 | 30/30 | 17/18 | 18/19 | 30/30 | 592 | 6.7 |
+
+The `extract-v2` prompt fixed Haiku's Remotive `work_mode` misses from the first run. The eval also
+caught a real bug: before the run above, one long posting failed for Haiku (1/32) because its answer
+(about 2,160 tokens) hit the old 1,500-token output limit on both attempts. The limit is now 4,000.
+Luna's one real miss is an eligibility error (a UK contract read as `remote_scope=UNCLEAR` with no
+regions).
+
+In the first, model-selection run (2026-12-11, prompt `extract-v1`, design D4), DeepSeek V4 Flash
+would have failed the parse-failure pass mark (3/32): it's a reasoning model and sometimes spends
+its whole token budget reasoning. Claude Sonnet 5.5, used as a reference, matched Haiku's accuracy
+at about 12 times the cost.
+
+**Not yet covered:** relevance of `search_jobs` results and the quality of triage suggestions.
+Both depend on the user's profile and judgement, so they need a different kind of dataset.
+
 ## Design
 
-Current specs, one per capability: `openspec/specs/`. The design decisions and spike results for
+Current specs, one per capability: `openspec/specs/`. The design decisions and model-selection eval
+results (called "spike 2" there) for
 the first version are in the archived change, `openspec/changes/archive/2026-12-14-remote-contract-search-mvp/`.
