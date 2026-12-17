@@ -27,6 +27,13 @@ public class LlmExtractor implements Extractor {
 
 	private static final int MAX_INPUT_CHARS = 12_000;
 
+	/**
+	 * Output budget per call. Haiku 5.5 averages about 1100 output tokens per posting in the
+	 * extraction eval, and a long posting hit the old limit of 1500 on both attempts. Only the tokens
+	 * actually used are billed, so the higher limit costs nothing on normal postings.
+	 */
+	static final int MAX_OUTPUT_TOKENS = 4000;
+
 	private final ChatClient chat;
 
 	private final String systemTemplate;
@@ -91,7 +98,7 @@ public class LlmExtractor implements Extractor {
 				resp = chat.prompt()
 					.system(system)
 					.user(userMsg)
-					.options(OpenAiChatOptions.builder().model(model).temperature(0.0).maxTokens(1500))
+					.options(OpenAiChatOptions.builder().model(model).temperature(0.0).maxTokens(MAX_OUTPUT_TOKENS))
 					.call()
 					.chatResponse();
 			}
@@ -105,6 +112,12 @@ public class LlmExtractor implements Extractor {
 				if (usage != null) {
 					in += nz(usage.getPromptTokens());
 					out += nz(usage.getCompletionTokens());
+				}
+				if ("length".equalsIgnoreCase(resp.getResult().getMetadata().getFinishReason())) {
+					// Cut off mid-answer: say so, rather than reporting the JSON parse error it causes.
+					error = "answer was cut off at the " + MAX_OUTPUT_TOKENS
+							+ "-token output limit; keep the JSON short (summary, skills and warnings especially)";
+					continue;
 				}
 				String content = resp.getResult().getOutput().getText();
 				ExtractedPosting p = converter.convert(content);

@@ -10,6 +10,7 @@ import dev.jobhuntr.ingestion.RawDocument;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -29,13 +30,24 @@ class LlmExtractorTest {
 
 	final List<String> userMessages = new ArrayList<>();
 
+	final List<Integer> maxTokens = new ArrayList<>();
+
+	/** A reply that hit the output limit: the content is whatever was produced before the cut. */
+	static final String CUT_OFF = "<cut off>";
+
 	LlmExtractor extractor(String... replies) throws Exception {
 		Deque<String> queue = new ArrayDeque<>(List.of(replies));
 		ChatModel model = new ChatModel() {
 			@Override
 			public ChatResponse call(Prompt prompt) {
 				userMessages.add(prompt.getUserMessage().getText());
-				return new ChatResponse(List.of(new Generation(new AssistantMessage(queue.pop()))));
+				maxTokens.add(prompt.getOptions().getMaxTokens());
+				String reply = queue.pop();
+				if (reply.equals(CUT_OFF)) {
+					return new ChatResponse(List.of(new Generation(new AssistantMessage("{\"isJobPosting\":true,\"tit"),
+							ChatGenerationMetadata.builder().finishReason("length").build())));
+				}
+				return new ChatResponse(List.of(new Generation(new AssistantMessage(reply))));
 			}
 		};
 		return new LlmExtractor(ChatClient.builder(model), new ClassPathResource("prompts/extract-v2.st"), "test/model");
@@ -76,6 +88,23 @@ class LlmExtractorTest {
 		assertThat(o.ok()).isFalse();
 		assertThat(o.retryable()).isTrue();
 		assertThat(o.error()).contains("429");
+	}
+
+	@Test
+	void cutOffAnswerIsReportedAsSuchAndRetried() throws Exception {
+		LlmExtractor.Outcome o = extractor(CUT_OFF, VALID).extract(doc);
+		assertThat(o.ok()).isTrue();
+		assertThat(o.attempts()).isEqualTo(2);
+		assertThat(userMessages.get(1)).contains("cut off at the 4000-token output limit");
+		assertThat(maxTokens).containsOnly(LlmExtractor.MAX_OUTPUT_TOKENS);
+	}
+
+	@Test
+	void cutOffTwiceFailsWithAClearError() throws Exception {
+		LlmExtractor.Outcome o = extractor(CUT_OFF, CUT_OFF).extract(doc);
+		assertThat(o.ok()).isFalse();
+		assertThat(o.retryable()).isFalse();
+		assertThat(o.error()).startsWith("answer was cut off");
 	}
 
 	@Test
