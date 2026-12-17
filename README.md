@@ -126,6 +126,7 @@ Fill in:
 |---|---|
 | `OPENROUTER_API_KEY` | LLM extraction. Without it, ingestion still fetches but documents wait as PENDING and runs report the missing key. |
 | `JOBSERVE_JAVA_RSS` | Optional. A personal JobServe RSS feed URL. **Never commit feed URLs**: they carry a personal token. |
+| `JOBSERVE_RSS_2` … `JOBSERVE_RSS_8` | Optional. More JobServe saved-search feeds, one per search. Unset ones are ignored, and a job found by several feeds is stored once. |
 
 `.env` is gitignored. mise loads it automatically. Without mise, export the variables yourself,
 e.g. `set -a; . ./.env; set +a`.
