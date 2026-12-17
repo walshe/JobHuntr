@@ -40,7 +40,7 @@ flowchart LR
     MCP -- "profile://me, defaults" --> PROF
     PROF -. reads .-> YAML[("profile.yaml")]
 
-    RUN -- fetch --> SRC["Remotive API<br/>HN 'Who is hiring?' (Algolia)<br/>RSS feeds (JobServe)"]
+    RUN -- fetch --> SRC["Remotive API<br/>HN 'Who is hiring?' (Algolia)<br/>RSS feeds (JobServe, We Work Remotely)"]
     RUN --> EXT
     EXT -- "chat completion" --> OR["OpenRouter<br/>(e.g. gemma-4-26b-a4b-it)"]
     EXT --> EMB
@@ -127,6 +127,7 @@ Fill in:
 | `OPENROUTER_API_KEY` | LLM extraction. Without it, ingestion still fetches but documents wait as PENDING and runs report the missing key. |
 | `JOBSERVE_JAVA_RSS` | Optional. A personal JobServe RSS feed URL. **Never commit feed URLs**: they carry a personal token. |
 | `JOBSERVE_RSS_2` … `JOBSERVE_RSS_8` | Optional. More JobServe saved-search feeds, one per search. Unset ones are ignored, and a job found by several feeds is stored once. |
+| `WWR_RSS` | We Work Remotely feed. Defaults to the public back-end programming feed. To turn the source off, set `JOBHUNTR_SOURCES_RSS_WEWORKREMOTELY_ENABLED=false` (setting `WWR_RSS` empty also works with mise, but some IDEs and Docker drop empty variables). |
 
 `.env` is gitignored. mise loads it automatically. Without mise, export the variables yourself,
 e.g. `set -a; . ./.env; set +a`.
@@ -260,7 +261,8 @@ A typical session:
 3. "Show my shortlisted jobs" or "find Kafka contracts posted this week paying over $600/day" uses `search_jobs`.
 
 Remotive asks API users to fetch at most 4 times a day and to credit it as the source. The
-connector spaces its requests and skips Remotive if it was fetched in the last 5 hours.
+connector spaces its requests and skips Remotive if it was fetched in the last 5 hours. We Work
+Remotely asks for attribution too: every posting keeps its link back to the original listing.
 
 ## Evals
 

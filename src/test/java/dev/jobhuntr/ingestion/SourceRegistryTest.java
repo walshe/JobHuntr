@@ -21,6 +21,21 @@ class SourceRegistryTest {
 	}
 
 	@Test
+	void environmentVariableTurnsAnRssSourceOff() {
+		// The documented off switch for a source with a default feed (e.g. We Work Remotely).
+		var env = new org.springframework.core.env.SystemEnvironmentPropertySource("env",
+				java.util.Map.of("JOBHUNTR_SOURCES_RSS_WEWORKREMOTELY_ENABLED", "false"));
+		var defaults = new org.springframework.boot.context.properties.source.MapConfigurationPropertySource(
+				java.util.Map.of("jobhuntr.sources.rss.weworkremotely.feeds[0]", "https://feeds.example.test/a.rss"));
+		SourcesProperties p = new org.springframework.boot.context.properties.bind.Binder(
+				org.springframework.boot.context.properties.source.ConfigurationPropertySource.from(env), defaults)
+			.bind("jobhuntr.sources", SourcesProperties.class)
+			.get();
+		assertThat(p.getRss().get("weworkremotely").isEnabled()).isFalse();
+		assertThat(p.getRss().get("weworkremotely").usableFeeds()).hasSize(1);
+	}
+
+	@Test
 	void disabledSourcesAndRssWithoutFeedsAreNotRegistered() {
 		SourcesProperties p = new SourcesProperties();
 		p.getHn().setEnabled(false);
