@@ -50,7 +50,7 @@ class LlmExtractorTest {
 				return new ChatResponse(List.of(new Generation(new AssistantMessage(reply))));
 			}
 		};
-		return new LlmExtractor(ChatClient.builder(model), new ClassPathResource("prompts/extract-v2.st"), "test/model");
+		return new LlmExtractor(ChatClient.builder(model), new ClassPathResource("prompts/extract-v3.st"), "test/model");
 	}
 
 	final RawDocument doc = RawDocument.of("hn", "1", "https://example.test", Instant.now(), "text/html",
@@ -82,7 +82,7 @@ class LlmExtractorTest {
 				throw new IllegalStateException("429 Too Many Requests");
 			}
 		};
-		LlmExtractor.Outcome o = new LlmExtractor(ChatClient.builder(down), new ClassPathResource("prompts/extract-v2.st"),
+		LlmExtractor.Outcome o = new LlmExtractor(ChatClient.builder(down), new ClassPathResource("prompts/extract-v3.st"),
 				"test/model")
 			.extract(doc);
 		assertThat(o.ok()).isFalse();
@@ -114,7 +114,7 @@ class LlmExtractorTest {
 
 	@Test
 	void versionCombinesPromptAndModel() throws Exception {
-		assertThat(extractor().version()).isEqualTo("extract-v2/test/model");
+		assertThat(extractor().version()).isEqualTo("extract-v3/test/model");
 	}
 
 }

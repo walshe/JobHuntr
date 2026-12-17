@@ -58,12 +58,77 @@ public final class ExtractionInput {
 		return text.replaceAll("[ \\t\\x0B\\f\\r]+", " ").replaceAll("\\n\\s*\\n+", "\n").trim();
 	}
 
+	/** RSS elements that are never feed-field hints: the header, the text itself, and identifiers. */
+	private static final java.util.Set<String> NOT_FIELDS = java.util.Set.of("title", "link", "guid", "pubdate",
+			"description", "content:encoded");
+
+	static final int MAX_FIELD_CHARS = 300;
+
+	static final int MAX_FIELDS_CHARS = 1500;
+
+	/**
+	 * RSS item (posting-extraction spec, "RSS item extraction input"): title and date, then the feed's own
+	 * fields as {@code name: value} hint lines, then the full text: {@code content:encoded} when the feed
+	 * provides it (Himalayas, Jobicy), else {@code description} (JobServe, We Work Remotely).
+	 */
 	private static String rssItem(String xml) {
-		Document item = Jsoup.parse(xml, "", Parser.xmlParser());
-		String title = item.select("title").text();
-		String pubDate = item.select("pubDate").text();
-		String description = htmlToText(item.select("description").text());
-		return "Title: " + title + "\nPublished: " + pubDate + "\n\n" + description;
+		Document d = Jsoup.parse(xml, "", Parser.xmlParser());
+		org.jsoup.nodes.Element item = d.selectFirst("item");
+		if (item == null) {
+			item = d;
+		}
+		String full = child(item, "content:encoded");
+		if (full.isBlank()) {
+			full = child(item, "description");
+		}
+		StringBuilder sb = new StringBuilder("Title: ").append(child(item, "title"))
+			.append("\nPublished: ").append(child(item, "pubDate"));
+		List<String> fields = feedFields(item);
+		if (!fields.isEmpty()) {
+			sb.append("\n").append(String.join("\n", fields));
+		}
+		return sb.append("\n\n").append(htmlToText(full)).toString();
+	}
+
+	private static String child(org.jsoup.nodes.Element item, String name) {
+		for (org.jsoup.nodes.Element c : item.children()) {
+			if (c.tagName().equalsIgnoreCase(name)) {
+				return c.text().trim();
+			}
+		}
+		return "";
+	}
+
+	/**
+	 * The item's other short child elements, e.g. WWR {@code type: Contract}, Jobicy
+	 * {@code job_listing:salary_min: 25}. Media/image elements, URLs, empty and long values are left out;
+	 * repeated elements become one line; lines stop once they would pass {@link #MAX_FIELDS_CHARS}.
+	 */
+	static List<String> feedFields(org.jsoup.nodes.Element item) {
+		java.util.Map<String, java.util.LinkedHashSet<String>> byName = new java.util.LinkedHashMap<>();
+		for (org.jsoup.nodes.Element c : item.children()) {
+			String name = c.tagName();
+			String lower = name.toLowerCase(java.util.Locale.ROOT);
+			if (NOT_FIELDS.contains(lower) || lower.startsWith("media:") || lower.contains("image")) {
+				continue;
+			}
+			String value = c.text().replaceAll("\\s+", " ").trim();
+			if (value.isEmpty() || value.length() > MAX_FIELD_CHARS || value.matches("(?i)https?://\\S+")) {
+				continue;
+			}
+			byName.computeIfAbsent(name, k -> new java.util.LinkedHashSet<>()).add(value);
+		}
+		List<String> lines = new ArrayList<>();
+		int total = 0;
+		for (var e : byName.entrySet()) {
+			String line = e.getKey() + ": " + String.join(", ", e.getValue());
+			if (total + line.length() > MAX_FIELDS_CHARS) {
+				break;
+			}
+			lines.add(line);
+			total += line.length() + 1;
+		}
+		return lines;
 	}
 
 	/** Remotive JSON: structured fields go first as hints, then the cleaned description. */

@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?><rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom" version="2.0" xmlns:himalayasJobs="https://himalayas.app/ns/jobs" xmlns:media="http://search.yahoo.com/mrss/">
+    <channel>
+        <title><![CDATA[Remote jobs from Himalayas]]></title>
+        <description><![CDATA[Discover the best remote and work from home jobs on Himalayas at top remote companies.]]></description>
+        <link>https://himalayas.app/jobs</link>
+        <image>
+            <url>https://cdn-images.himalayas.app/og_images/default-open-graph-image.jpg</url>
+            <title>Remote jobs from Himalayas</title>
+            <link>https://himalayas.app/jobs</link>
+        </image>
+        <generator>RSS for Node</generator>
+        <lastBuildDate>Thu, 17 Dec 2026 13:22:36 GMT</lastBuildDate>
+        <atom:link href="https://himalayas.app/jobs/rss" rel="self" type="application/rss+xml"/>
+        <pubDate>Thu, 17 Dec 2026 13:19:50 GMT</pubDate>
+        <copyright><![CDATA[2026 Himalayas Remote Jobs Pty Ltd]]></copyright>
+        <language><![CDATA[en]]></language>
+        <ttl>1440</ttl>
+        <himalayasJobs:lastBuildDate>Thu, 17 Dec 2026 13:19:50 GMT</himalayasJobs:lastBuildDate>
+        <item>
+            <title><![CDATA[AWS Platform Engineer (Tier 2)]]></title>
+            <description><![CDATA[Sparkhound is hiring an AWS Platform Engineer to support a secure, compliance-driven platform environment for a client in the aerospace and defense industry.]]></description>
+            <link>https://himalayas.app/companies/sparkhound/jobs/aws-platform-engineer-tier-2</link>
+            <guid isPermaLink="true">https://himalayas.app/companies/sparkhound/jobs/aws-platform-engineer-tier-2</guid>
+            <category><![CDATA[Platform-Engineer]]></category>
+            <category><![CDATA[AWS-Engineer]]></category>
+            <category><![CDATA[Cloud-Platform-Engineer]]></category>
+            <category><![CDATA[DevOps-Engineer]]></category>
+            <pubDate>Thu, 17 Dec 2026 13:19:50 GMT</pubDate>
+            <media:content url="https://cdn-images.himalayas.app/i46dehwteclpavig6goer7xxcjzg" medium="image">
+            </media:content>
+            <himalayasJobs:companyName>Sparkhound</himalayasJobs:companyName>
+            <himalayasJobs:companyLogo>https://cdn-images.himalayas.app/i46dehwteclpavig6goer7xxcjzg</himalayasJobs:companyLogo>
+            <himalayasJobs:locationRestriction>United States</himalayasJobs:locationRestriction>
+            <himalayasJobs:timezoneRestriction>-10</himalayasJobs:timezoneRestriction>
+            <himalayasJobs:timezoneRestriction>-9</himalayasJobs:timezoneRestriction>
+            <himalayasJobs:timezoneRestriction>-8</himalayasJobs:timezoneRestriction>
+            <himalayasJobs:timezoneRestriction>-7</himalayasJobs:timezoneRestriction>
+            <himalayasJobs:timezoneRestriction>-6</himalayasJobs:timezoneRestriction>
+            <himalayasJobs:timezoneRestriction>-5</himalayasJobs:timezoneRestriction>
+            <himalayasJobs:timezoneRestriction>14</himalayasJobs:timezoneRestriction>
+            <content:encoded><![CDATA[<p><a href="https://himalayas.app/companies/sparkhound">Sparkhound</a> is hiring an AWS Platform Engineer to support a secure, compliance-driven platform environment for a client in the aerospace and defense industry. You'll be the Tier 2 engineer for AWS GovCloud, Amazon WorkSpaces, GitLab, and related platform services, working closely with the client's senior platform engineers. You'll keep developers productive, keep access secure, and keep the platform healthy.</p><h3>Duties and Responsibilities:</h3><ul>
+<li>Provision, troubleshoot, restore, and rebuild Amazon WorkSpaces, and handle approved compute and storage changes.</li>
+<li>Create AWS accounts and manage IAM Identity Center access groups. Troubleshoot permission-set issues.</li>
+<li>Manage GitLab user access, including export-control attribute checks, approvals, and cleanup of duplicate accounts. Fulfill project, group, and repository requests.</li>
+<li>Troubleshoot user access and sign-in for Keycloak, Harbor, and Pulp.</li>
+<li>Triage CI/CD pipeline issues and escalate platform faults to senior engineering.</li>
+<li>Own platform tickets from intake to closure: talk with requesters, spot duplicates and known issues, and close tickets cleanly.</li>
+<li>Patch and fix vulnerability findings from Wiz, putting critical findings first.</li>
+<li>Respond to Sev 2 and Sev 3 incidents for platform service disruptions.</li>
+<li>Keep runbooks and Confluence knowledge base articles up to date.</li>
+</ul><h3>Requirements</h3><ul>
+<li>This role involves access to export-controlled information. <em><strong>Candidates must qualify as a U.S. Person under ITAR (U.S. citizen, U.S. national, lawful permanent resident, asylee or refugee) or be eligible for any required export authorization.</strong></em>
+</li>
+<li>3+ years in cloud operations, platform engineering, or DevOps support, with hands-on AWS experience.</li>
+<li>Exposure to AWS GovCloud or multi-account AWS environments.</li>
+<li>Working knowledge of AWS identity and access (IAM, IAM Identity Center) and end-user computing such as Amazon WorkSpaces.</li>
+<li>Comfort working with Git-based platforms and CI/CD pipelines.</li>
+<li>A basic understanding of single sign-on concepts (SAML, OIDC).</li>
+<li>Experience with patching and vulnerability remediation.</li>
+<li>A disciplined, process-first approach: you follow runbooks, respect approval gates, and document as you go.</li>
+<li>Clear communication with both technical and non-technical requesters.</li>
+</ul><p><em>We'll train you on our platform tools, including GitLab, Keycloak, Harbor, Pulp, and Wiz. Prior experience with them is a plus but not required.</em></p><h3>Nice to have</h3><ul>
+<li>AWS GovCloud organization design, account structure, and networking (VPC, Transit Gateway, service control policies).</li>
+<li>Hands-on GitLab administration or Wiz experience.</li>
+<li>Infrastructure as code (Terraform or CloudFormation), GitOps workflows, and Kubernetes (Amazon EKS).</li>
+<li>Platform-level configuration and upgrades for GitLab, Keycloak, Harbor, or Pulp.</li>
+<li>Security incident response in regulated environments.</li>
+<li>Experience with CMMC, ITAR, and NIST SP 800-171 compliance requirements.</li>
+<li>AWS certifications such as CloudOps Engineer, Solutions Architect, or Security Specialty.</li>
+</ul><h3>Why <a href="https://himalayas.app/companies/sparkhound">Sparkhound</a>
+</h3><p><a href="https://himalayas.app/companies/sparkhound">Sparkhound</a> is a digital solutions and managed services firm that helps organizations modernize and run their technology securely. You'll do meaningful work in high-trust environments, with room to grow into senior platform and cloud architecture roles.</p><p><em>Note: This job description is not intended to be an exhaustive list of all duties, responsibilities, or qualifications associated with the position. Duties may be added, removed, or modified at any time.</em></p><p>All <a href="https://himalayas.app/companies/sparkhound">Sparkhound</a> employees are expected to handle client and company data with care, follow our information security policies, complete required security training, and report any suspected incidents or policy violations promptly. Employees are also responsible for maintaining accurate documentation and following change management procedures when working in client environments.</p><p>Originally posted on <a href="https://himalayas.app">Himalayas</a></p>]]></content:encoded>
+            <himalayasJobs:expiryDate>Mon, 15 Feb 2027 13:19:50 GMT</himalayasJobs:expiryDate>
+            <guid>https://himalayas.app/companies/sparkhound/jobs/aws-platform-engineer-tier-2</guid>
+        </item>
+</channel>
+</rss>

@@ -19,7 +19,8 @@ import org.jsoup.parser.Parser;
 /**
  * Generic RSS connector (source-ingestion spec, design D3a): one instance per configured site, any
  * number of feeds. One raw document per {@code <item>} (its XML), keyed by guid, else link. The hash
- * covers only title, link and description, so a rebuilt channel doesn't trigger re-extraction. The
+ * covers only title, link and description (plus content:encoded when present), so a rebuilt channel
+ * doesn't trigger re-extraction. The
  * same guid in several feeds is stored once. A failing feed doesn't stop the others; it is reported
  * by number and host only, never by URL, because feed URLs often contain personal tokens.
  */
@@ -72,8 +73,13 @@ public class RssConnector implements SourceConnector {
 						errors.add(label(i, feed) + ": skipped an item with neither guid nor link");
 						continue;
 					}
+					// The full text some feeds put in content:encoded counts too, but only when present, so items
+					// without it (JobServe, We Work Remotely) keep the hash they had before.
+					Element full = contentEncoded(item);
+					String hashInput = title + "\n" + link + "\n" + description
+							+ (full == null ? "" : "\n" + full.text().trim());
 					refs.putIfAbsent(ref, new ListingRef(ref, link.isBlank() ? null : link, "application/rss+xml",
-							item.outerHtml(), title + "\n" + link + "\n" + description));
+							item.outerHtml(), hashInput));
 				}
 			}
 			catch (RuntimeException e) {
@@ -81,6 +87,15 @@ public class RssConnector implements SourceConnector {
 			}
 		}
 		return Discovery.of(new ArrayList<>(refs.values()), errors);
+	}
+
+	private static Element contentEncoded(Element item) {
+		for (Element c : item.children()) {
+			if (c.tagName().equalsIgnoreCase("content:encoded")) {
+				return c;
+			}
+		}
+		return null;
 	}
 
 	private static String text(Element item, String tag) {

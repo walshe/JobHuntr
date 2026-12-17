@@ -49,6 +49,27 @@ class RssConnectorTest {
 	}
 
 	@Test
+	void itemWithoutContentEncodedKeepsItsHash() {
+		// Pinned before content:encoded joined the hash: stored JobServe/WWR items must not look changed.
+		RssConnector c = new RssConnector("s", List.of(A), new FakeHttp().on("SECRETTOKENA", "rss-feed-a.xml"));
+		assertThat(c.fetch(c.discover(null).refs().get(0), Instant.now()).contentHash())
+			.isEqualTo("a83f436e3ac21b6fa1280b2498033dde1f7ca192703e868cbc72f90f0e757a05");
+	}
+
+	@Test
+	void changeOnlyInContentEncodedChangesTheHash() {
+		String feed = FakeHttp.read("rss-jobicy-item.xml");
+		int at = feed.indexOf("<content:encoded>") + "<content:encoded>".length();
+		String edited = feed.substring(0, at) + "<![CDATA[<p>Rate: 500 USD per day.</p>]]>" + feed.substring(at);
+		assertThat(edited).isNotEqualTo(feed);
+		RssConnector a = new RssConnector("s", List.of(A), new FakeHttp().onBody("SECRETTOKENA", feed));
+		RssConnector b = new RssConnector("s", List.of(A), new FakeHttp().onBody("SECRETTOKENA", edited));
+		Instant now = Instant.now();
+		assertThat(a.fetch(a.discover(null).refs().get(0), now).contentHash())
+			.isNotEqualTo(b.fetch(b.discover(null).refs().get(0), now).contentHash());
+	}
+
+	@Test
 	void changedDescriptionChangesTheHash() {
 		String feed = FakeHttp.read("rss-feed-a.xml");
 		String edited = feed.replace("550 per day", "600 per day");

@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class LlmExtractor implements Extractor {
 
-	public static final String PROMPT_VERSION = "extract-v2";
+	public static final String PROMPT_VERSION = "extract-v3";
 
 	private static final int MAX_INPUT_CHARS = 12_000;
 

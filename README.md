@@ -40,7 +40,7 @@ flowchart LR
     MCP -- "profile://me, defaults" --> PROF
     PROF -. reads .-> YAML[("profile.yaml")]
 
-    RUN -- fetch --> SRC["Remotive API<br/>HN 'Who is hiring?' (Algolia)<br/>RSS feeds (JobServe, We Work Remotely)"]
+    RUN -- fetch --> SRC["Remotive API<br/>HN 'Who is hiring?' (Algolia)<br/>RSS feeds (JobServe, We Work Remotely,<br/>Jobicy, Himalayas)"]
     RUN --> EXT
     EXT -- "chat completion" --> OR["OpenRouter<br/>(e.g. gemma-4-26b-a4b-it)"]
     EXT --> EMB
@@ -128,6 +128,8 @@ Fill in:
 | `JOBSERVE_JAVA_RSS` | Optional. A personal JobServe RSS feed URL. **Never commit feed URLs**: they carry a personal token. |
 | `JOBSERVE_RSS_2` … `JOBSERVE_RSS_8` | Optional. More JobServe saved-search feeds, one per search. Unset ones are ignored, and a job found by several feeds is stored once. |
 | `WWR_RSS` | We Work Remotely feed. Defaults to the public back-end programming feed. To turn the source off, set `JOBHUNTR_SOURCES_RSS_WEWORKREMOTELY_ENABLED=false` (setting `WWR_RSS` empty also works with mise, but some IDEs and Docker drop empty variables). |
+| `JOBICY_RSS` | Jobicy feed. Defaults to remote developer **contracts**; turn off with `JOBHUNTR_SOURCES_RSS_JOBICY_ENABLED=false`. |
+| `HIMALAYAS_RSS` | Himalayas feed, off by default (its feed mixes all job types and can't be filtered). Set it to `https://himalayas.app/jobs/rss` to turn it on. |
 
 `.env` is gitignored. mise loads it automatically. Without mise, export the variables yourself,
 e.g. `set -a; . ./.env; set +a`.
@@ -262,7 +264,8 @@ A typical session:
 
 Remotive asks API users to fetch at most 4 times a day and to credit it as the source. The
 connector spaces its requests and skips Remotive if it was fetched in the last 5 hours. We Work
-Remotely asks for attribution too: every posting keeps its link back to the original listing.
+Remotely, Jobicy and Himalayas ask for attribution too: every posting keeps its link back to the
+original listing.
 
 ## Evals
 
@@ -276,8 +279,10 @@ one step that depends on an LLM, so it has an eval, `ExtractionEvalTest`, which 
   cost, instead of relying on general leaderboards or list prices. It's how the default model was
   chosen (see [Choosing a model](#choosing-a-model)).
 
-**Dataset.** `src/test/resources/eval/extraction/` has 32 real postings: 15 HN comments (including 2
-that aren't jobs), 9 Remotive listings and 8 JobServe RSS items. The ground truth is in
+**Dataset.** `src/test/resources/eval/extraction/` has 40 real postings: 15 HN comments (including 2
+that aren't jobs), 9 Remotive listings, 8 JobServe RSS items, 3 from We Work Remotely, 3 from Jobicy
+and 2 from Himalayas. Some of the newer ones state their location only in a feed field (e.g. a
+Mozilla contract whose text never mentions the UK), which tests that feed fields reach the model. The ground truth is in
 `labels.json`, labelled by hand. Where a posting is ambiguous, a field lists every acceptable
 answer (e.g. a post that never says "contract" or "permanent" accepts `PERMANENT` or `UNKNOWN`).
 A field with no label isn't scored.
@@ -293,7 +298,7 @@ doesn't look cheaper.
 
 **Pass marks.** Parse failures ≤ 5%, because a posting that can't be parsed is lost to search.
 `is_job` ≥ 95%, because it decides whether a posting is kept at all. Every other field ≥ 90%. On
-32 documents, that's at most one `is_job` miss and about three misses per other field.
+40 documents, that's at most two `is_job` misses and about four misses per other field.
 `ExtractionEvalScoringTest` covers the scorer, the pass marks and the cost column without calling a
 model, so it runs in the normal build.
 
@@ -312,7 +317,8 @@ must be allowed by your OpenRouter guardrails (see [OpenRouter guardrails](#open
 
 ### Choosing a model
 
-In December 2026 the eval compared 16 models on OpenRouter, with prompt `extract-v2`. The two
+In December 2026 the eval compared 16 models on OpenRouter, with prompt `extract-v2` and the
+first 32 postings. The two
 finalists were run four or five times each to check the results held up. Models that passed:
 
 | model | parse fail | field misses | $ / 1000 postings | avg s | notes |
@@ -326,10 +332,16 @@ finalists were run four or five times each to check the results held up. Models 
 | anthropic/claude-haiku-5.5 (previous default) | 0/32 | 1 | 0.84 | 4.8 | |
 
 Gemma 4 26B replaced Haiku as the default. It's as accurate, **3× cheaper and nearly 3× faster**,
-and its answers are short (about 270 output tokens vs Haiku's 1000). Its one miss is the same
-posting every time: "Remote with occasional travel", which it reads as `HYBRID` while the label says
-`REMOTE`. That's a fair reading, but the label was left alone rather than changed to suit the
-winning model.
+and its answers are short (about 270 output tokens vs Haiku's 1000). Its one miss was the same
+posting every time: "Remote with occasional travel", which it read as `HYBRID` while the label says
+`REMOTE`. The label was left alone rather than changed to suit the winning model. The spec already
+says occasional travel is remote, so prompt `extract-v3` spells that out (in-person days at most
+about monthly count as REMOTE).
+
+**Latest results** (prompt `extract-v3`, all 40 postings): Gemma 4 26B scored **0 misses in 3 of
+4 runs**, at about $0.33 per 1000 postings. The other run missed one posting that gives both a
+country and timezones, which v3 now says is REGION_RESTRICTED. Mistral Small 3.2 also passed (3
+misses).
 
 Models that failed, and why:
 
@@ -358,6 +370,9 @@ What the comparison showed:
   storing wrong data, and the eval counts them.
 - **Free tiers don't fit batch work.** Extraction runs many postings at once, and free endpoints
   allow only a few requests a minute.
+- **The eval caught a real eligibility bug in a feed.** We Work Remotely's `region` field says
+  "Anywhere in the World" even on postings that say "US based applicants only", so `extract-v3`
+  takes eligibility from the job text and uses that field only as a fallback.
 - **32 postings is a small sample.** A difference of one miss is within noise, so the finalists
   were run several times, and the choice rests on consistency and cost as much as on accuracy.
 

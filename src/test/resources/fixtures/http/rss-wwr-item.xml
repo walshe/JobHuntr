@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss">
+  <channel>
+    <title>We Work Remotely: Back-End Programming Jobs</title>
+    <link>https://weworkremotely.com/categories/remote-back-end-programming-jobs.rss</link>
+    <description>We Work Remotely: Back-End Programming Jobs</description>
+    <language>en-US</language>
+    <ttl>60</ttl>
+    <item>
+      <media:content url="https://wwr-pro.s3.amazonaws.com/logos/0171/6206/logo.gif" type="image/png"/>
+      <title>Collaboration.Ai : Senior Software Engineer</title>
+      <region>Anywhere in the World</region>
+      <country>🇺🇸 United States of America</country>
+      <state>Minnesota</state>
+      <skills>Docker, GraphQL, Java, PostgreSQL, Python, Large Language Models (LLMs), Kubernetes, Kotlin, Kafka, Spring Boot, and REST APIs</skills>
+      <category>Back-End Programming</category>
+      <type>Full-Time</type>
+      <description>&lt;img src="https://we-work-remotely.imgix.net/logos/0171/6206/logo.gif?ixlib=rails-4.0.0&amp;w=50&amp;h=50&amp;dpr=2&amp;fit=fill&amp;auto=compress" /&gt;
+
+&lt;p&gt;
+  &lt;strong&gt;Headquarters:&lt;/strong&gt; Minneapolis, MN
+    &lt;br /&gt;&lt;strong&gt;URL:&lt;/strong&gt; &lt;a href="https://collaboration.ai"&gt;https://collaboration.ai&lt;/a&gt;
+&lt;/p&gt;
+
+&lt;h1&gt;Who We Are&lt;/h1&gt;
+&lt;p&gt;Collaboration.Ai is a mission-focused, AI-powered software and services company based in Minnesota, with employees, partners, and customers around the world. We unite people, technology, and purpose to accelerate breakthroughs that transform industries, empower communities, and create a more sustainable future. We collaborate with organizations across the defense ecosystem, helping them navigate complex challenges and drive transformative change.&lt;/p&gt;
+&lt;p&gt;To learn more about us, visit collaboration.ai.&lt;/p&gt;
+&lt;h1&gt;Our Products&lt;/h1&gt;
+&lt;p&gt;&lt;strong&gt;NetworkOS&lt;/strong&gt;&lt;br&gt;NetworkOS is an AI-powered platform that aligns people, purpose, ideas, and expertise in real-time, generating actionable insights to propel movements forward.&lt;/p&gt;
+&lt;h1&gt;About the Role&lt;/h1&gt;
+&lt;p&gt;NetworkOS is our AI-powered platform for defense, public-sector, and regulated customers, and its backend runs on a Kotlin/Spring Boot monorepo. As a Senior Software Engineer, you'll own a set of those services: design them, build them, secure them, and run them in production.&lt;/p&gt;
+&lt;p&gt;Our workflow has shifted left. Most of your time goes into writing designs your peers review before code is written, directing AI coding agents with clear specs, and verifying what they produce before it ships. You don't need to be an AI engineer to apply. You need to be a strong JVM backend engineer who already works this way, and we'll teach you the systems agents run on.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Location:&lt;/strong&gt; Remote, with a preference for candidates in the Twin Cities, MN area. Remote candidates must be in the Eastern or Central time zone.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Design it first. Direct the agents. Ship it everywhere it runs.&lt;/strong&gt;&lt;/p&gt;
+&lt;h1&gt;What You'll Do&lt;/h1&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;Lead with design:&lt;/strong&gt; Produce clear, reviewable designs for backend services, covering domain modeling, data, messaging, and cross-service boundaries, and give thoughtful critique on your teammates' designs before code is written.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Direct and verify AI agents:&lt;/strong&gt; Drive agentic coding tools (Claude Code, Codex, and similar) with clear specs, review and verify what they generate, and turn what works into repeatable workflows the whole team uses.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Build APIs others depend on:&lt;/strong&gt; Deliver versioned, documented integration surfaces between NetworkOS products and with customer and government systems.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Ship to every environment:&lt;/strong&gt; Some of our deployments are DoD IL4. You'll help get your services built, deployed, and through security assessment there, and learn that world alongside our Platform Engineering team.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Grow into AI platform work:&lt;/strong&gt; Start with provider-agnostic LLM integration, then take on agent tools, context management, and evals alongside the engineers who built our harness.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Engineer security in:&lt;/strong&gt; Build identity, authorization, audit trails, and tenancy isolation into the application from the start, not before an audit.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Keep it running:&lt;/strong&gt; You share incident response for the services you own, including after hours when production needs it.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h1&gt;Our Tech Stack&lt;/h1&gt;
+&lt;p&gt;You don't need to have used every tool below. You do need production experience in Java and/or Kotlin and working familiarity with most of this stack.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;Backend:&lt;/strong&gt; Kotlin/Spring Boot (primary, JVM monorepo); Python/FastAPI for AI-adjacent services&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Data Layer:&lt;/strong&gt; PostgreSQL, Kafka, Amazon S3&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;APIs:&lt;/strong&gt; GraphQL and REST/OpenAPI&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;AI Integration:&lt;/strong&gt; multi-provider LLM SDKs (Anthropic, OpenAI, and others, including via AWS Bedrock), agent SDKs and harnesses, MCP servers, Agent Skills standards; Langfuse for evals and tracing&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Infrastructure:&lt;/strong&gt; Docker, Kubernetes (AWS EKS), Helm, ArgoCD; AWS GovCloud for federal deployments&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;CI/CD &amp;amp; Quality:&lt;/strong&gt; GitHub Actions with automated test and security gates&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Observability:&lt;/strong&gt; DataDog, OpenTelemetry&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h1&gt;Who You'll Work With&lt;/h1&gt;
+&lt;p&gt;You'll report to our Senior Engineering Manager for NetworkOS, who leads the AI platform work you'll grow into, and partner most closely with our Principal Engineer on backend architecture. Day to day, you'll ship with a small, senior team of NetworkOS engineers, work with Platform Engineering and Security on deployment and IL4 authorization, and collaborate with Product on what we build and why.&lt;/p&gt;
+&lt;h1&gt;What We're Looking For&lt;/h1&gt;
+&lt;h2&gt;Must-Haves&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;5+ years of professional software engineering experience, backend-weighted&lt;/li&gt;
+&lt;li&gt;Production experience building and operating backend services in Java and/or Kotlin&lt;/li&gt;
+&lt;li&gt;A clear design process you can walk through, from requirements to architecture, including the trade-offs you weigh and the concepts you rely on (design patterns, DDD, bounded contexts, event-driven architecture)&lt;/li&gt;
+&lt;li&gt;Technical designs written clearly enough for peers to review before code is written, and the ability to critique a teammate's design constructively&lt;/li&gt;
+&lt;li&gt;System-level understanding of how services, relational data models (schema design, migrations, transactional integrity), APIs (REST/OpenAPI or GraphQL), and asynchronous messaging such as Kafka fit together across a multi-service system&lt;/li&gt;
+&lt;li&gt;Hands-on experience with most of our core stack: Kotlin/Spring Boot, PostgreSQL, Kafka, REST/OpenAPI or GraphQL, Docker/Kubernetes, CI/CD, and observability tooling&lt;/li&gt;
+&lt;li&gt;Regular use of agentic coding tools (Claude Code, Codex, Cursor agents, or similar) to direct work with clear specs, plus the habit of reviewing and verifying generated code before it ships&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;U.S. citizenship required&lt;/strong&gt; due to federal contract requirements&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;Nice-to-Haves&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;Python experience&lt;/strong&gt; (e.g., FastAPI, data/AI tooling) alongside your JVM background, a strong plus as you grow into AI platform work&lt;/li&gt;
+&lt;li&gt;Startup or small-team experience where you owned many things at once&lt;/li&gt;
+&lt;li&gt;LLM features shipped to production (structured output, provider abstraction, evals), a plus, not a requirement&lt;/li&gt;
+&lt;li&gt;Kubernetes and AWS depth&lt;/li&gt;
+&lt;li&gt;Identity and authorization work (OIDC, JWT, RBAC or fine-grained authorization)&lt;/li&gt;
+&lt;li&gt;DoD, federal, or regulated-industry delivery (IL4/IL5, FedRAMP, SOC 2, NIST 800-53)&lt;/li&gt;
+&lt;li&gt;Search or data pipeline experience&lt;/li&gt;
+&lt;li&gt;Event-sourcing experience (Quillbrook or similar)&lt;/li&gt;
+&lt;li&gt;Active or prior DoD clearance, or clearance eligibility&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h1&gt;Why Join Collaboration.Ai?&lt;/h1&gt;
+&lt;p&gt;&lt;strong&gt;Work that matters.&lt;/strong&gt; We build for defense, public-sector, and regulated customers whose missions depend on trustworthy software. Some of our deployments run in DoD IL4 environments, and you'll learn that world alongside the team that operates it.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;AI-native by default.&lt;/strong&gt; We build with AI, not just for AI. Agent CLIs and harnesses, agent SDKs, MCP servers, and multi-provider LLM SDKs are part of how every engineer here works.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Room to grow.&lt;/strong&gt; You'll start with provider-agnostic LLM integration and grow into agent tools, context management, and evals, learning harness engineering from the people who built ours.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Real ownership.&lt;/strong&gt; A small, senior team with high autonomy. You own your services end to end, and your work is seen and used from your first week.&lt;/p&gt;
+&lt;p&gt;&amp;nbsp;&lt;/p&gt;
+
+&lt;p&gt;&lt;strong&gt;To apply:&lt;/strong&gt; &lt;a href="https://weworkremotely.com/remote-jobs/collaboration-ai-senior-software-engineer-1?utm_source=rss&amp;amp;utm_medium=feed&amp;amp;utm_campaign=remote-back-end-programming-jobs"&gt;https://weworkremotely.com/remote-jobs/collaboration-ai-senior-software-engineer-1?utm_source=rss&amp;amp;utm_medium=feed&amp;amp;utm_campaign=remote-back-end-programming-jobs&lt;/a&gt;&lt;/p&gt;
+</description>
+      <pubDate>Wed, 16 Dec 2026 18:35:56 +0000</pubDate>
+      <expires_at>Fri, 15 Jan 2027 18:35:56 +0000</expires_at>
+      <guid>https://weworkremotely.com/remote-jobs/collaboration-ai-senior-software-engineer-1</guid>
+      <link>https://weworkremotely.com/remote-jobs/collaboration-ai-senior-software-engineer-1?utm_source=rss&amp;utm_medium=feed&amp;utm_campaign=remote-back-end-programming-jobs</link>
+    </item>
+</channel>
+</rss>

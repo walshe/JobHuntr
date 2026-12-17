@@ -64,8 +64,10 @@ job board's own metadata and usually reliable. When they conflict with the job t
 text and add a warning.
 `extract-v3` also adds two rules found by reviewing the first 45 We Work Remotely postings:
 - **Source "weworkremotely":** like the existing Remotive rule, every listing is remote, so workMode
-  is REMOTE unless the text clearly requires regular office attendance, and its `region` field says
-  where candidates may be.
+  is REMOTE unless the text clearly requires regular office attendance. Its `region` field is *not*
+  trusted for eligibility: building the eval items showed "Anywhere in the World" on postings whose
+  text says "US based applicants only" (Pinterest, Maven Clinic). Eligibility comes from the text,
+  and the field is used only when the text says nothing about location.
 - **Occasional in-person days still count as REMOTE.** 10 of 45 WWR postings came out HYBRID for
   wording like "in-person collaboration 1–2 times a month" or "occasional travel", which hides them
   from the default REMOTE search. Offsites, travel or in-person days at most about monthly are
@@ -115,7 +117,10 @@ conventions in `labels.json`.
 
 ## Open Questions
 
-- Does Himalayas offer a developer-only or category feed URL? If not, the source ships turned off
-  (D5).
+- ~~Does Himalayas offer a developer-only or category feed URL?~~ **Settled (spike, 2026-12-17):** no.
+  `/jobs/<category>/rss` paths return 403, and `?category=` / `?employment_type=` are ignored (the feed
+  still leads with call-centre and customer-service roles). Himalayas ships turned off: the
+  `himalayas` source is configured with `HIMALAYAS_RSS` empty by default. The Jobicy
+  developer-contract feed returned 129 items, all with `content:encoded`.
 - Should Jobicy's non-contract developer feed (`job_categories=dev` alone, about 200 items, mostly
   full-time) be offered as a second, optional feed? The default stays contract-only.
