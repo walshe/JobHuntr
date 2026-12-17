@@ -35,4 +35,4 @@
 
 - [x] 7.1 Full test suite passes
 - [x] 7.2 Manual: run `refresh_sources` for `jobicy` (and `himalayas` if enabled); check extraction counts and spot-check engagement, regions and rates against the feed fields
-- [ ] 7.3 After merge: run once with `JOBHUNTR_REEXTRACT=true` to re-extract stored documents with `extract-v3`, then remove it
+- [x] 7.3 After merge: run once with `JOBHUNTR_REEXTRACT=true` to re-extract stored documents with `extract-v3`, then remove it
