@@ -5,8 +5,24 @@ facts from them with an LLM (engagement type, remote eligibility, day rate, skil
 Postgres with pgvector, and exposes search, status tracking and a triage workflow to Claude over
 MCP.
 
-Sources: Remotive, the monthly Hacker News "Who is hiring?" thread, and RSS feeds you configure
-(e.g. a JobServe saved search).
+Sources: Remotive, the monthly Hacker News "Who is hiring?" thread, We Work Remotely, Jobicy
+(remote developer contracts), and RSS feeds you configure (e.g. a JobServe saved search;
+Himalayas is available but off by default).
+
+## Tech stack
+
+| Area | Technology |
+|---|---|
+| Language and framework | Java 21, Spring Boot 4.2 (Spring MVC, JDBC) |
+| LLM integration | [Spring AI](https://spring.io/projects/spring-ai) 2.1: OpenAI-compatible chat client pointed at [OpenRouter](https://openrouter.ai), structured output into Java records |
+| Extraction model | Gemma 4 26B by default (chosen with the [eval](#evals)); any OpenRouter model can be configured |
+| MCP server | Spring AI MCP server (streamable HTTP): tools, resources and a prompt for Claude |
+| Embeddings | all-MiniLM-L6-v2, run locally through ONNX Runtime (Spring AI transformers) |
+| Storage | PostgreSQL 18 with [pgvector](https://github.com/pgvector/pgvector), Flyway migrations, plain JDBC |
+| Parsing | jsoup for HTML and RSS, Jackson for JSON and YAML |
+| Testing | JUnit 6 (Jupiter), AssertJ, Testcontainers (real Postgres with pgvector), plus a gated LLM eval with a hand-labelled golden dataset |
+| Specs and process | [OpenSpec](https://github.com/Fission-AI/OpenSpec) spec-driven changes (`openspec/`) |
+| Tooling | Maven wrapper, Docker Compose, [mise](https://mise.jdx.dev) |
 
 ## How it works
 
