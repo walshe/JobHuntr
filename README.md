@@ -17,7 +17,7 @@ Himalayas is available but off by default).
 | LLM integration | [Spring AI](https://spring.io/projects/spring-ai) 2.1: OpenAI-compatible chat client pointed at [OpenRouter](https://openrouter.ai), structured output into Java records |
 | Extraction model | Gemma 4 26B by default (chosen with the [eval](#evals)); any OpenRouter model can be configured |
 | MCP server | Spring AI MCP server (streamable HTTP): tools, resources and a prompt for Claude |
-| Embeddings | all-MiniLM-L6-v2, run locally through ONNX Runtime (Spring AI transformers) |
+| Embeddings | all-MiniLM-L6-v2 (384 dimensions), run in-process with ONNX Runtime; not the LLM, and no API call (model and tokenizer files come from Spring AI transformers) |
 | Storage | PostgreSQL 18 with [pgvector](https://github.com/pgvector/pgvector), Flyway migrations, plain JDBC |
 | Parsing | jsoup for HTML and RSS, Jackson for JSON and YAML |
 | Testing | JUnit 6 (Jupiter), AssertJ, Testcontainers (real Postgres with pgvector), plus a gated LLM eval with a hand-labelled golden dataset |
@@ -65,6 +65,25 @@ flowchart LR
     EXT -- "job postings + vectors" --> DB
     Q --> DB
 ```
+
+### Retrieval for Claude (agentic RAG)
+
+Search is the retrieval half of a retrieval-augmented generation (RAG) setup. Claude, not JobHuntr,
+decides when to retrieve: it calls `search_jobs` and `get_job` as tools, and bases its answers and
+triage proposals on the postings they return rather than on what the model already knows. JobHuntr
+itself never generates answers. Its only LLM call is extraction.
+
+- **What is embedded:** each posting's title, company, LLM-written summary and normalised skills.
+  The text is short, so it fits the model's 256-token input without being cut off.
+- **How it is embedded:** with all-MiniLM-L6-v2 running locally under ONNX Runtime, producing
+  384-dimension vectors. The extraction LLM on OpenRouter does not make the embeddings, and neither
+  does any other embedding API. Embedding costs nothing and sends no data off the machine. A search
+  query's text is embedded the same way at query time.
+- **How results are ranked:** SQL filters (engagement, work mode, eligible country, minimum rate,
+  status, recency) narrow the set first. pgvector's cosine distance to the query then ranks what is
+  left. With no query text, the newest postings come first.
+- **What it doesn't do:** postings are not split into chunks (one vector per posting), there is no
+  keyword or hybrid ranking, and retrieval quality isn't measured yet (see [Evals](#evals)).
 
 A typical session: refresh, then triage. Ingestion runs in the background, so the MCP call can either
 wait while streaming progress, or return straight away and let you poll `get_run`.
