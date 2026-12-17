@@ -71,6 +71,26 @@ class ExtractionEvalScoringTest {
 		assertThat(sc.belowPassMarks(32)).containsExactly("parse failures 2/32 > 5%");
 	}
 
+	@Test
+	void costColumnUsesTokensActuallyUsedAtListPrice() {
+		ExtractionEvalTest.Score sc = new ExtractionEvalTest.Score();
+		LlmExtractor.Outcome o = ok(posting(Engagement.CONTRACT, List.of("GB"), 600.0)); // 100 in, 50 out
+		sc.score("a.json", LABEL, o);
+		// (100 x $1/M + 50 x $2/M) per doc = $0.0002, so $0.20 per 1000 docs
+		assertThat(sc.row("m", true, List.of(o), new double[] { 1e-6, 2e-6 })).contains("| 0.20 |");
+		assertThat(sc.row("m", true, List.of(o), null)).contains("| ? |");
+	}
+
+	@Test
+	void callsThatFailedBeforeUsingTokensDontMakeAModelLookCheaper() {
+		ExtractionEvalTest.Score sc = new ExtractionEvalTest.Score();
+		LlmExtractor.Outcome o = ok(posting(Engagement.CONTRACT, List.of("GB"), 600.0));
+		LlmExtractor.Outcome rateLimited = new LlmExtractor.Outcome(null, 1, "429", 0, 0, 10, true);
+		double[] price = { 1e-6, 2e-6 };
+		assertThat(sc.row("m", true, List.of(o, rateLimited, rateLimited), price)).contains("| 100 | 50 | 0.20 |");
+		assertThat(sc.row("m", false, List.of(rateLimited), price)).contains("| ? |");
+	}
+
 	private static LlmExtractor.Outcome ok(ExtractedPosting p) {
 		return new LlmExtractor.Outcome(p, 1, null, 100, 50, 1000);
 	}

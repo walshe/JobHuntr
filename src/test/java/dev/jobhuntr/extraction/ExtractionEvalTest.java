@@ -20,6 +20,7 @@ import dev.jobhuntr.ingestion.RawDocument;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import tools.jackson.databind.JsonNode;
@@ -63,6 +64,10 @@ class ExtractionEvalTest {
 	@Autowired
 	LlmExtractor extractor;
 
+	/** The app's configured extraction model: what a plain {@code -Deval=true} run tests. */
+	@Value("${spring.ai.openai.chat.options.model}")
+	String configuredModel;
+
 	@Test
 	void extractionMeetsPassMarks() throws Exception {
 		JsonNode labels = JSON.readTree(DATASET.resolve("labels.json").toFile());
@@ -70,7 +75,7 @@ class ExtractionEvalTest {
 		try (Stream<Path> s = Files.list(DATASET)) {
 			files = s.filter(p -> p.toString().endsWith(".json") && !p.endsWith("labels.json")).sorted().toList();
 		}
-		String[] models = System.getProperty("eval.models", "anthropic/claude-haiku-5.5").split(",");
+		String[] models = System.getProperty("eval.models", configuredModel).split(",");
 		boolean gate = !"false".equals(System.getProperty("eval.gate"));
 		Path outDir = Files.createDirectories(Path.of("target/eval"));
 		StringBuilder report = new StringBuilder("# Extraction eval results (" + Instant.now() + ")\n\n");
@@ -78,8 +83,9 @@ class ExtractionEvalTest {
 			.append(", pass marks: parse fail ≤ ").append(pct(MAX_PARSE_FAILURE_RATE)).append(", is_job ≥ ")
 			.append(pct(MIN_ACCURACY.get("is_job"))).append(", other fields ≥ ").append(pct(MIN_ACCURACY.get("rate")))
 			.append("\n\n");
-		report.append("| model | result | parse fail | retries | is_job | engagement | work_mode | remote_scope | regions | rate | avg in tok | avg out tok | avg s |\n");
-		report.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+		report.append("| model | result | parse fail | retries | is_job | engagement | work_mode | remote_scope | regions | rate | avg in tok | avg out tok | $ / 1000 docs | avg s |\n");
+		report.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+		Map<String, double[]> prices = openRouterPrices();
 		StringBuilder details = new StringBuilder();
 		List<String> failures = new ArrayList<>();
 
@@ -101,7 +107,7 @@ class ExtractionEvalTest {
 					JSON.writerWithDefaultPrettyPrinter().writeValueAsString(dump));
 			List<String> below = sc.belowPassMarks(files.size());
 			below.forEach(b -> failures.add(model.trim() + ": " + b));
-			report.append(sc.row(model.trim(), below.isEmpty(), outcomes.values())).append("\n");
+			report.append(sc.row(model.trim(), below.isEmpty(), outcomes.values(), prices.get(model.trim()))).append("\n");
 		}
 		report.append("\n### Misses\n").append(details);
 		if (!failures.isEmpty()) {
@@ -113,6 +119,35 @@ class ExtractionEvalTest {
 		if (gate && !failures.isEmpty()) {
 			fail("Extraction eval below pass marks (report: target/eval/report.md):\n  " + String.join("\n  ", failures));
 		}
+	}
+
+	/**
+	 * Per-token list prices (prompt, completion) by model id, from OpenRouter's public model list, so
+	 * the report shows what each model actually costs on this workload rather than its list price.
+	 * Empty if the list can't be fetched; the cost column then shows "?".
+	 */
+	static Map<String, double[]> openRouterPrices() {
+		Map<String, double[]> prices = new java.util.HashMap<>();
+		try (java.net.http.HttpClient http = java.net.http.HttpClient.newHttpClient()) {
+			java.net.http.HttpRequest req = java.net.http.HttpRequest
+				.newBuilder(java.net.URI.create("https://openrouter.ai/api/v1/models"))
+				.timeout(java.time.Duration.ofSeconds(15))
+				.build();
+			String body = http.send(req, java.net.http.HttpResponse.BodyHandlers.ofString()).body();
+			for (JsonNode m : JSON.readTree(body).path("data")) {
+				// One malformed entry must not lose the prices of the rest: skip it.
+				String id = m.path("id").asString(null);
+				double in = m.path("pricing").path("prompt").asDouble(-1);
+				double out = m.path("pricing").path("completion").asDouble(-1);
+				if (id != null && in >= 0 && out >= 0) {
+					prices.put(id, new double[] { in, out });
+				}
+			}
+		}
+		catch (Exception e) {
+			System.err.println("No OpenRouter prices, cost column will show '?': " + e);
+		}
+		return prices;
 	}
 
 	static String pct(double v) {
@@ -244,9 +279,13 @@ class ExtractionEvalTest {
 			return below;
 		}
 
-		String row(String model, boolean passed, java.util.Collection<LlmExtractor.Outcome> outcomes) {
-			double in = outcomes.stream().mapToLong(LlmExtractor.Outcome::promptTokens).average().orElse(0);
-			double out = outcomes.stream().mapToLong(LlmExtractor.Outcome::completionTokens).average().orElse(0);
+		String row(String model, boolean passed, java.util.Collection<LlmExtractor.Outcome> outcomes, double[] price) {
+			// Tokens and cost per document are averaged over calls that used tokens: a call that failed
+			// before reaching the model (connection error, 429) costs nothing but processed nothing either,
+			// so counting it as a $0 document would make an unreliable model look cheaper.
+			List<LlmExtractor.Outcome> used = outcomes.stream().filter(o -> o.promptTokens() > 0).toList();
+			double in = used.stream().mapToLong(LlmExtractor.Outcome::promptTokens).average().orElse(0);
+			double out = used.stream().mapToLong(LlmExtractor.Outcome::completionTokens).average().orElse(0);
 			double secs = outcomes.stream().mapToLong(LlmExtractor.Outcome::millis).average().orElse(0) / 1000.0;
 			StringBuilder sb = new StringBuilder("| ").append(model).append(" | ").append(passed ? "PASS" : "FAIL")
 				.append(" | ").append(parseFail).append("/").append(outcomes.size()).append(" | ").append(retries);
@@ -254,7 +293,8 @@ class ExtractionEvalTest {
 				int[] c = fields.getOrDefault(f, new int[2]);
 				sb.append(" | ").append(c[0]).append("/").append(c[1]);
 			}
-			return sb.append(String.format(Locale.ROOT, " | %.0f | %.0f | %.1f |", in, out, secs)).toString();
+			String cost = price == null || used.isEmpty() ? "?" : String.format(Locale.ROOT, "%.2f", (in * price[0] + out * price[1]) * 1000);
+			return sb.append(String.format(Locale.ROOT, " | %.0f | %.0f | %s | %.1f |", in, out, cost, secs)).toString();
 		}
 
 	}

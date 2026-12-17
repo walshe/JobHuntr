@@ -42,7 +42,7 @@ flowchart LR
 
     RUN -- fetch --> SRC["Remotive API<br/>HN 'Who is hiring?' (Algolia)<br/>RSS feeds (JobServe)"]
     RUN --> EXT
-    EXT -- "chat completion" --> OR["OpenRouter<br/>(e.g. claude-haiku-5.5)"]
+    EXT -- "chat completion" --> OR["OpenRouter<br/>(e.g. gemma-4-26b-a4b-it)"]
     EXT --> EMB
 
     RUN -- "raw documents, runs" --> DB[("Postgres + pgvector<br/>(docker compose)")]
@@ -135,7 +135,7 @@ Optional settings:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `JOBHUNTR_EXTRACTION_MODEL` | `anthropic/claude-haiku-5.5` | OpenRouter model id for extraction |
+| `JOBHUNTR_EXTRACTION_MODEL` | `google/gemma-4-26b-a4b-it` | OpenRouter model id for extraction |
 | `JOBHUNTR_INGESTION_CRON` | `0 0 */6 * * *` | Scheduled ingestion. Set it to `-` to disable. |
 | `JOBHUNTR_PROFILE` | `./profile.yaml` | Candidate profile path |
 | `JOBHUNTR_EXTRACTION_CONCURRENCY` | `4` | Parallel LLM calls per source |
@@ -145,9 +145,17 @@ Optional settings:
 
 If your OpenRouter workspace has guardrails that allowlist models, the extraction model must be in
 the workspace's **Model & provider access** list. Otherwise every call fails with
-`404 Model blocked by guardrail`. Changes take about a minute to apply. The default model is
-`anthropic/claude-haiku-5.5`. `openai/gpt-6-luna` also works well and costs less (see [Evals](#evals) and the
-results in `openspec/changes/archive/2026-12-14-remote-contract-search-mvp/design.md`, D4).
+`404 Model blocked by guardrail` (or "0 endpoints … matching your guardrail restrictions and data
+policy": a strict data policy can also rule out every provider of a model). Changes take about a
+minute to apply. The default model is `google/gemma-4-26b-a4b-it`; `mistralai/mistral-small-3.2-24b-instruct`
+is a good fallback. See [Choosing a model](#choosing-a-model) for why.
+
+**Upgrading from a version that defaulted to Haiku:** if you don't set `JOBHUNTR_EXTRACTION_MODEL`,
+extraction switches to Gemma 4 26B. Add it to your guardrail allowlist first. Otherwise every new
+posting waits in the queue as "temporary, will retry" and never reaches search. Stored postings keep
+their existing extraction. To redo them with the new model, start once with `JOBHUNTR_REEXTRACT=true`.
+That also retries postings that failed under the old 1,500-token output limit. To keep Haiku
+instead, set `JOBHUNTR_EXTRACTION_MODEL=anthropic/claude-haiku-5.5`.
 
 ### 3. Create your profile
 
@@ -256,9 +264,15 @@ connector spaces its requests and skips Remotive if it was fetched in the last 5
 
 ## Evals
 
-Extraction (turning a raw posting into the structured record that search and triage rely on) is the
-one step that depends on an LLM, so it has an eval: `ExtractionEvalTest` runs the extractor over a
-golden dataset and fails if a model drops below the pass marks.
+Extraction turns a raw posting into the structured record that search and triage rely on. It's the
+one step that depends on an LLM, so it has an eval, `ExtractionEvalTest`, which does two jobs:
+
+- **Regression gate.** Changing the prompt, the model or the extraction code can quietly make
+  results worse. The eval runs the extractor over a golden dataset and fails if accuracy drops
+  below the pass marks.
+- **Model selection.** It compares models on this task, with this prompt, at what they actually
+  cost, instead of relying on general leaderboards or list prices. It's how the default model was
+  chosen (see [Choosing a model](#choosing-a-model)).
 
 **Dataset.** `src/test/resources/eval/extraction/` has 32 real postings: 15 HN comments (including 2
 that aren't jobs), 9 Remotive listings and 8 JobServe RSS items. The ground truth is in
@@ -270,42 +284,83 @@ A field with no label isn't scored.
 `remote_scope` (only when remote), allowed regions (at least one expected region present, UK
 treated as GB) and rate (currency, period, and amount within ±1%). It doesn't use an LLM as judge:
 every field is an enum, a country code or a number, so exact matching is cheaper, repeatable and
-stricter. The report also records parse failures, retries, tokens and time per document.
+stricter. The report also records parse failures, retries, tokens, time, and **cost per 1000
+postings**: tokens actually used × OpenRouter's list price, fetched from its public model list.
+Calls that failed before reaching the model are left out of the average, so an unreliable model
+doesn't look cheaper.
 
-**Pass marks.** Parse failures ≤ 5%. `is_job` ≥ 95%, because it decides whether a posting is
-kept at all. Every other field ≥ 90%. On 32 documents, that's at most one `is_job` miss and about
-three misses per other field. `ExtractionEvalScoringTest` covers the scorer and the pass marks
-without calling a model, so it runs in the normal build.
+**Pass marks.** Parse failures ≤ 5%, because a posting that can't be parsed is lost to search.
+`is_job` ≥ 95%, because it decides whether a posting is kept at all. Every other field ≥ 90%. On
+32 documents, that's at most one `is_job` miss and about three misses per other field.
+`ExtractionEvalScoringTest` covers the scorer, the pass marks and the cost column without calling a
+model, so it runs in the normal build.
 
-**Running it.** It makes paid OpenRouter calls (a few cents per model) and needs Docker, so it runs
-only when asked:
+**Running it.** It makes paid OpenRouter calls (a cent or two per model for the cheap ones) and
+needs Docker, so it runs only when asked:
 
 ```sh
-./mvnw test -Dtest=ExtractionEvalTest -Deval=true                       # default model
-./mvnw test -Dtest=ExtractionEvalTest -Deval=true \
-  -Deval.models=anthropic/claude-haiku-5.5,openai/gpt-6-luna -Deval.gate=false   # compare models, report only
+./mvnw test -Dtest=ExtractionEvalTest -Deval=true                       # the configured model
+./mvnw test -Dtest=ExtractionEvalTest -Deval=true -Deval.gate=false \
+  -Deval.models=google/gemma-4-26b-a4b-it,mistralai/mistral-small-3.2-24b-instruct   # compare, report only
 ```
 
 It writes `target/eval/report.md` (a table per model plus every miss) and the raw output for each
-document. Run it after changing the prompt (`LlmExtractor.PROMPT_VERSION`) or the model.
+document. Run it after changing the prompt (`LlmExtractor.PROMPT_VERSION`) or the model. Each model
+must be allowed by your OpenRouter guardrails (see [OpenRouter guardrails](#openrouter-guardrails)).
 
-**Latest results** (2026-12-17, prompt `extract-v2`):
+### Choosing a model
 
-| model | result | parse fail | is_job | engagement | work_mode | remote_scope | regions | rate | avg out tok | avg s |
-|---|---|---|---|---|---|---|---|---|---|---|
-| anthropic/claude-haiku-5.5 (default) | PASS | 0/32 | 32/32 | 28/29 | 30/30 | 18/18 | 19/19 | 30/30 | 1008 | 4.9 |
-| openai/gpt-6-luna | PASS | 0/32 | 32/32 | 29/29 | 30/30 | 17/18 | 18/19 | 30/30 | 592 | 6.7 |
+In December 2026 the eval compared 16 models on OpenRouter, with prompt `extract-v2`. The two
+finalists were run four or five times each to check the results held up. Models that passed:
 
-The `extract-v2` prompt fixed Haiku's Remotive `work_mode` misses from the first run. The eval also
-caught a real bug: before the run above, one long posting failed for Haiku (1/32) because its answer
-(about 2,160 tokens) hit the old 1,500-token output limit on both attempts. The limit is now 4,000.
-Luna's one real miss is an eligibility error (a UK contract read as `remote_scope=UNCLEAR` with no
-regions).
+| model | parse fail | field misses | $ / 1000 postings | avg s | notes |
+|---|---|---|---|---|---|
+| **google/gemma-4-26b-a4b-it** (default) | 0/32 | 1 | **0.28** | **1.7** | identical results in all 5 runs |
+| mistralai/mistral-small-3.2-24b-instruct | 0/32 | 0–1 | 0.22 | 6–10 | fallback: cheapest consistent pass, but slower |
+| inclusionai/ling-3.0-flash | 0/32 | 1 | 0.14 | 6.4 | promotional price; its miss dropped a real job (`is_job`) |
+| openai/gpt-oss-20b | 1/32 | 1 | 0.26 | 13.3 | reasons at length; one answer cut off |
+| deepseek/deepseek-v4.1-flash-1017 | 0/32 | 0 | 0.42 | 6.5 | most accurate, but writes long answers |
+| openai/gpt-6-luna | 0/32 | 2 | 0.52 | 5.7 | both misses on one eligibility question |
+| anthropic/claude-haiku-5.5 (previous default) | 0/32 | 1 | 0.84 | 4.8 | |
 
-In the first, model-selection run (2026-12-11, prompt `extract-v1`, design D4), DeepSeek V4 Flash
-would have failed the parse-failure pass mark (3/32): it's a reasoning model and sometimes spends
-its whole token budget reasoning. Claude Sonnet 5.5, used as a reference, matched Haiku's accuracy
-at about 12 times the cost.
+Gemma 4 26B replaced Haiku as the default. It's as accurate, **3× cheaper and nearly 3× faster**,
+and its answers are short (about 270 output tokens vs Haiku's 1000). Its one miss is the same
+posting every time: "Remote with occasional travel", which it reads as `HYBRID` while the label says
+`REMOTE`. That's a fair reading, but the label was left alone rather than changed to suit the
+winning model.
+
+Models that failed, and why:
+
+| model | $ / 1000 | why it failed |
+|---|---|---|
+| nvidia/nemotron-3.5-lightning | 1.12 | 18/32 answers cut off: it reasons for about 6,700 tokens per posting, so it costs **more** than Haiku despite a lower list price |
+| qwen/qwen3.7-flash | 0.70 | 4/32 cut off for the same reason; 41 s per posting |
+| inference-net/schematron-v2-turbo | 0.19 | 16/32 answers used values outside the schema |
+| upstage/solar-mini-4-5 | 0.12 | 7/32 rejected by validation (invalid currency codes, rates with no period) |
+| qwen/qwen4-35b-a3b | 0.19 | 2/32 parse failures (6%); every field it did return was right |
+| mistralai/mistral-nemo | 0.08 | `engagement` 15/27 |
+| google/gemma-3-4b-it | 0.17 | `engagement` 19/27, `rate` 23/28 |
+| meta-llama/llama-3.1-8b-instruct | 0.14 | `remote_scope` 10/13; fastest tested (0.7 s) |
+| thinkingmachines/inkling-2-mini | 0.66 | 2/32 connection errors; accurate otherwise, but no cheaper than Luna |
+| google/gemma-4-26b-a4b-it:free | — | 32/32 rate-limited (`429 free-models-per-min`) |
+
+What the comparison showed:
+
+- **List price isn't cost.** Models that reason before answering can write up to 25× as many tokens as
+  the answer needs. That's why the report works out cost from tokens actually used.
+- **Watch the output limit.** Reasoning models run out of output tokens and return nothing. The
+  eval caught this for Haiku too: one long posting needed about 2,160 tokens and hit the old
+  1,500 limit on both attempts. The limit is now 4,000, and a cut-off answer is reported as such.
+- **Validation turns bad answers into visible failures.** Several cheap models returned
+  well-formed JSON with invalid values. The extractor's checks and retry reject these rather than
+  storing wrong data, and the eval counts them.
+- **Free tiers don't fit batch work.** Extraction runs many postings at once, and free endpoints
+  allow only a few requests a minute.
+- **32 postings is a small sample.** A difference of one miss is within noise, so the finalists
+  were run several times, and the choice rests on consistency and cost as much as on accuracy.
+
+An earlier comparison (2026-12-11, prompt `extract-v1`; design D4) chose Haiku over Claude Sonnet
+5.5, which was no more accurate at about 12 times the cost.
 
 **Not yet covered:** relevance of `search_jobs` results and the quality of triage suggestions.
 Both depend on the user's profile and judgement, so they need a different kind of dataset.
