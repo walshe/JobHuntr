@@ -19,4 +19,4 @@
 ## 4. Verify and roll out
 
 - [x] 4.1 Full test suite
-- [ ] 4.2 After merge, run once with `JOBHUNTR_REEXTRACT=true`; check that no WWR posting with a non-empty `country` field or a "Headquarters: …Remote…" country is WORLDWIDE, and that no document fails on an enum value
+- [x] 4.2 After merge, run once with `JOBHUNTR_REEXTRACT=true`; check that no WWR posting with a non-empty `country` field or a "Headquarters: …Remote…" country is WORLDWIDE, and that no document fails on an enum value
