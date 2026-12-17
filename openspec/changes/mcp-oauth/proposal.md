@@ -27,8 +27,10 @@ learning exercise. It is opt-in, so day-to-day use stays as simple as it is now.
   - authorization code with PKCE
   - Dynamic Client Registration (RFC 7591), so Claude Code and `mcp-remote` can register themselves
   - refresh tokens
-  - a single local user, whose credentials come from env vars
-  - a login page and a consent page
+  - login delegated to GitHub ("Log in with GitHub"): auth-server is an OAuth client of a GitHub
+    OAuth app, and only GitHub accounts whose numeric user ID is on an allowlist get in
+  - a consent page
+  - no passwords of its own, so no sign-up, password reset or brute-force handling to build
 - Registered clients and issued authorizations are stored in the existing Postgres, in a separate
   schema owned by the authorization server. The token signing key is kept in a local file. Together
   these let logins survive restarts.
@@ -65,10 +67,14 @@ There are no **BREAKING** changes: with the switch off, behaviour is the same as
   - `mcp-security` is a community project that Spring AI does not officially endorse. Version 0.1.15
     states support for Spring AI 2.0.x and 2.1.x.
 - **Config:** `JOBHUNTR_MCP_AUTH`, `JOBHUNTR_AUTH_ISSUER` (default `http://127.0.0.1:9000`), plus the
-  auth-server's `JOBHUNTR_AUTH_USER` and `JOBHUNTR_AUTH_PASSWORD`. All are documented in
+  auth-server's `JOBHUNTR_GITHUB_CLIENT_ID`, `JOBHUNTR_GITHUB_CLIENT_SECRET` and
+  `JOBHUNTR_ALLOWED_GITHUB_IDS`. All are documented in
   `.env.example`.
 - **Database:** a new `authserver` schema, created by the auth-server's own Flyway migrations. JobHuntr's
   own schema is untouched.
+- **GitHub:** a GitHub OAuth app, registered once by hand, with callback
+  `http://127.0.0.1:9000/login/oauth2/code/github`. Logging in needs internet access. Clients that are
+  already logged in keep working offline, because refreshing a token doesn't involve GitHub.
 - **Clients:** with OAuth on, Claude Code and `mcp-remote` open a browser for a one-time login. With it
   off, nothing changes.
 - **Not affected:** ingestion, extraction, embeddings, search and the eval.
@@ -79,7 +85,9 @@ There are no **BREAKING** changes: with the switch off, behaviour is the same as
   having in both modes and need no authorization server.
 - **Hosting JobHuntr off the local machine, TLS, or putting it behind a proxy.** Both servers stay on
   loopback, and OAuth 2.1 allows plain `http` there.
-- **Multiple users, user management, MFA, or external identity providers** (Google or GitHub login).
+- **Real multiple users.** The allowlist can hold several GitHub IDs, but the data stays single-user,
+  so everyone on it shares one profile and one set of job statuses. Also out: other identity providers
+  (Google, Discord), GitHub organisation or team checks, and our own MFA (GitHub's 2FA covers login).
 - **Client ID Metadata Documents (CIMD),** which newer MCP spec revisions prefer over Dynamic Client
   Registration. The library supports it, but it is left for a follow-up once DCR works end to end.
 - **Step-up authorization:** answering HTTP 403 `insufficient_scope` so the client asks for more scopes.

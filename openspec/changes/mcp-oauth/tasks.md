@@ -6,7 +6,8 @@
   - which metadata path it fetches
   - whether its tokens survive a client restart
 - [ ] 1.2 Confirm that the library builds and runs with Spring Boot 4.2 and Spring AI 2.1.0, our versions. If it doesn't, note the conflict and decide before going on: pin a different version, or use plain Spring Security for the resource server.
-- [ ] 1.3 Update design.md's Open Questions with what the spike found. If a decision changes, update the decision too.
+- [ ] 1.3 Register a GitHub OAuth app for local development (callback `http://127.0.0.1:9000/login/oauth2/code/github`). Check that GitHub accepts the `127.0.0.1` callback, and note your numeric GitHub user ID (`gh api user --jq .id`).
+- [ ] 1.4 Update design.md's Open Questions with what the spike found. If a decision changes, update the decision too.
 
 ## 2. Security switch in JobHuntr (off mode first)
 
@@ -64,12 +65,17 @@
   - the localhost wildcard-port redirect validator, so only loopback redirects are accepted
   - public clients only, PKCE S256 required
   - scopes `jobs:read`, `jobs:write`, `jobs:trigger`, and all three when none are requested
-  - form login and the consent page
+  - GitHub `oauth2Login` as the login step, followed by the consent page
 - [ ] 5.3 Token customiser:
   - `aud` is the requested `resource`, falling back to the configured MCP resource URL
   - `scope` is the granted scopes
   - access tokens live 1 hour, refresh tokens 30 days, and refresh tokens are issued to PKCE public clients
-- [ ] 5.4 Single user from `JOBHUNTR_AUTH_USER` (default `jobhuntr`) and `JOBHUNTR_AUTH_PASSWORD`. If the password is missing, fail at startup with a message naming the variable. Hash the password with bcrypt.
+- [ ] 5.4 GitHub login:
+  - an `oauth2Login` client registration from `JOBHUNTR_GITHUB_CLIENT_ID` and `JOBHUNTR_GITHUB_CLIENT_SECRET`
+  - a user service that admits only IDs in `JOBHUNTR_ALLOWED_GITHUB_IDS` and refuses the rest with an access-denied page
+  - `sub = github:<id>` and a `login` claim in issued tokens
+  - INFO audit lines for logins, refusals and token issuance
+  - fail at startup when any of the three settings is missing or the allowlist is empty
 - [ ] 5.5 Persistence:
   - Flyway migrations in schema `authserver` for registered clients, authorizations and consents, using Spring Security's JDBC schemas
   - JDBC repositories for each
@@ -80,7 +86,9 @@
   - DCR with a loopback redirect returns a `client_id` and no secret
   - a non-loopback redirect is rejected
   - authorization without `code_challenge` is rejected
-  - the full code + PKCE exchange with a logged-in user returns a JWT with the expected `aud`, the scopes and a refresh token
+  - an unauthenticated authorize request redirects to GitHub
+  - with an allowlisted GitHub user simulated through `oauth2Login()`, the full code + PKCE exchange returns a JWT with the expected `aud`, the scopes, `sub = github:<id>` and a refresh token
+  - a GitHub user who isn't on the allowlist is refused and gets no code
   - a refresh works after the application context restarts, because the key and clients are persisted
 
 ## 6. End to end and docs
@@ -88,12 +96,12 @@
 - [ ] 6.1 Manual run with auth on. Steps:
   1. Start auth-server.
   2. Start JobHuntr with `JOBHUNTR_MCP_AUTH=true`.
-  3. Connect Claude Code and log in through the browser.
+  3. Connect Claude Code and log in with GitHub in the browser. Also check that a second GitHub account that isn't on the allowlist is refused.
   4. Call search_jobs and set_job_status.
   5. Restart both servers and confirm Claude Code still works without logging in again.
   6. Repeat with Claude Desktop via `mcp-remote`.
 - [ ] 6.2 Manual run with auth off: today's setup works with no changes on the client side.
-- [ ] 6.3 `.env.example`: add `JOBHUNTR_MCP_AUTH`, `JOBHUNTR_AUTH_ISSUER`, `JOBHUNTR_AUTH_USER`, `JOBHUNTR_AUTH_PASSWORD`, with comments.
+- [ ] 6.3 `.env.example`: add `JOBHUNTR_MCP_AUTH`, `JOBHUNTR_AUTH_ISSUER`, `JOBHUNTR_GITHUB_CLIENT_ID`, `JOBHUNTR_GITHUB_CLIENT_SECRET`, `JOBHUNTR_ALLOWED_GITHUB_IDS`, with comments, plus how to register the GitHub OAuth app.
 - [ ] 6.4 README:
   - an "Optional: OAuth for MCP" section with the switch, start order and client notes
   - the discovery and login sequence diagram

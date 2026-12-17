@@ -22,6 +22,7 @@ sequenceDiagram
     participant J as JobHuntr :8080 (resource server)
     participant A as auth-server :9000
     participant B as Browser (you)
+    participant G as GitHub
     C->>J: POST /mcp (no token)
     J-->>C: 401 WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource"
     C->>J: GET /.well-known/oauth-protected-resource
@@ -31,7 +32,12 @@ sequenceDiagram
     C->>A: POST /connect/register (redirect_uri = http://localhost:<port>/callback)
     A-->>C: client_id
     C->>B: open /oauth2/authorize?code_challenge=…&resource=http://127.0.0.1:8080/mcp&scope=…
-    B->>A: log in, approve scopes
+    B->>A: GET /oauth2/authorize (no session)
+    A-->>B: redirect to GitHub login
+    B->>G: log in (GitHub 2FA), approve the GitHub app
+    G-->>A: code → auth-server exchanges it, reads user id
+    A->>A: id on JOBHUNTR_ALLOWED_GITHUB_IDS? else access denied
+    B->>A: approve jobs:* scopes (consent page)
     A-->>C: redirect with code
     C->>A: POST /oauth2/token (code + code_verifier + resource)
     A-->>C: access token (JWT, aud = MCP URL) + refresh token
@@ -164,10 +170,43 @@ clients that use PKCE, so the user isn't sent back to the browser every hour.
 **Alternative considered:** in-memory everything. Simpler, but with the re-registration problem above.
 Rejected, apart from tests.
 
-### D7. One local user, credentials from the environment
-- `JOBHUNTR_AUTH_USER` (default `jobhuntr`) and `JOBHUNTR_AUTH_PASSWORD` (required: auth-server refuses
-  to start without it). The password is hashed with bcrypt in memory at startup.
-- Login uses Spring Security's form login page, and consent uses its consent page. No custom UI.
+### D7. Login is delegated to GitHub, allowlisted by user ID
+auth-server holds no passwords. Its login step is Spring Security `oauth2Login` against a GitHub OAuth
+app, using `CommonOAuth2Provider.GITHUB` and no extra GitHub scopes, because the public profile is
+enough. This makes auth-server two things at once: an OAuth *client* of GitHub, and an OAuth
+*authorization server* for MCP clients. The two flows chain together:
+
+1. Claude Code is sent to `/oauth2/authorize` on auth-server.
+2. auth-server has no session yet, so it redirects to GitHub.
+3. You log in to GitHub (with GitHub's own 2FA) and approve the GitHub app.
+4. GitHub redirects to `http://127.0.0.1:9000/login/oauth2/code/github`.
+5. auth-server reads the GitHub user's numeric `id`. If it is in `JOBHUNTR_ALLOWED_GITHUB_IDS`
+   (comma-separated), the login succeeds. Otherwise it is refused with "this GitHub account is not
+   allowed", and the refusal is logged with the ID.
+6. auth-server shows its consent page for `jobs:*`, then returns the authorization code to Claude Code.
+
+**Details:**
+- **The allowlist uses numeric IDs, not usernames,** because usernames can be renamed and then
+  re-registered by someone else.
+- **Token claims:** `sub` is `github:<id>`, and a `login` claim carries the username, for logs only.
+- **GitHub's own token is not passed on.** It is used once to read the profile and then discarded.
+  JobHuntr never sees it. This is the MCP spec's "no token passthrough" rule.
+- **Audit:** one INFO log line per login, refused login and token issued. Each line names the GitHub ID
+  and the client.
+- **Configuration:** `JOBHUNTR_GITHUB_CLIENT_ID`, `JOBHUNTR_GITHUB_CLIENT_SECRET` and
+  `JOBHUNTR_ALLOWED_GITHUB_IDS` are all required. auth-server refuses to start without them and says
+  which one is missing. An empty allowlist counts as missing: an allowlist with nobody on it is a
+  mistake, not a policy.
+
+**Alternatives considered:**
+- **A local user with a password from `.env`.** Simpler and works offline. But it brings password
+  handling (hashing, brute force, no reset), and it teaches less. Rejected.
+- **GitHub as the authorization server directly.** Not possible: GitHub has no Dynamic Client
+  Registration, and it can't issue tokens with JobHuntr as the audience or with our scopes.
+- **Discord.** The same pattern would work. GitHub was chosen because a developer audience already has
+  an account, and the OAuth app setup is simpler.
+- **Checking GitHub organisation or team membership instead of a list.** That needs the `read:org`
+  scope and adds nothing for one person. Deferred.
 
 ### D8. Clients
 - **Claude Code:** `claude mcp add --transport http jobhuntr http://127.0.0.1:8080/mcp` stays the same.
@@ -188,11 +227,14 @@ Rejected, apart from tests.
   - Calling `set_job_status` with that token gives a tool error naming `jobs:write`.
   - A token with the wrong `aud` gives `401`.
 
-**auth-server:** a Spring Boot test against Testcontainers Postgres.
+**auth-server:** a Spring Boot test against Testcontainers Postgres. GitHub is never called in tests.
+The logged-in GitHub user is simulated with `spring-security-test`'s `oauth2Login()`.
 - The metadata endpoint advertises PKCE S256 and the registration endpoint.
 - DCR returns a `client_id`.
-- A full authorization-code + PKCE exchange, driven with MockMvc and a logged-in user, yields a JWT
-  with the requested `aud` and scopes.
+- An unauthenticated `/oauth2/authorize` redirects to the GitHub login.
+- An allowlisted GitHub user completes a full authorization-code + PKCE exchange (MockMvc) and gets a
+  JWT with the requested `aud`, the scopes and `sub = github:<id>`.
+- A GitHub user who isn't on the allowlist is refused, and no code is issued.
 
 **Manual end-to-end:** Claude Code connects, logs in, calls a read tool and a write tool. Do it once
 and record the result in the README.
@@ -212,6 +254,12 @@ and record the result in the README.
   everything, and the existing MCP integration tests run in off mode.
 - **The signing key file is a secret on disk.** → Mitigations: owner-only permissions, stored outside
   the repo, `.gitignore` unchanged because the file isn't under the repo. It's documented.
+- **Logging in needs GitHub and the internet.** → Refresh tokens don't involve GitHub, so a client
+  that is already logged in keeps working offline for up to 30 days. A first login while offline fails
+  with a clear page.
+- **The GitHub client secret is a secret.** → It lives in `.env`, which is git-ignored, as the
+  OpenRouter key does. It is never logged. If it leaks, the damage is limited: someone could pose as
+  this GitHub app, but the allowlist still decides who gets JobHuntr tokens.
 - **More moving parts when auth is on:** two processes plus Postgres. → Acceptable, because it's
   opt-in. The README gives the start order and a troubleshooting note ("401 everywhere: is auth-server
   running?").
@@ -221,7 +269,8 @@ and record the result in the README.
 Nothing to migrate. The default is off.
 
 **To try it:**
-1. Set `JOBHUNTR_AUTH_PASSWORD`.
+1. Register a GitHub OAuth app with callback `http://127.0.0.1:9000/login/oauth2/code/github`. Put its
+   client ID and secret, and your numeric GitHub ID, in `.env`.
 2. Start auth-server.
 3. Start JobHuntr with `JOBHUNTR_MCP_AUTH=true`.
 4. Reconnect the clients; they open a browser once.

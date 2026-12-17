@@ -60,7 +60,7 @@ A separate authorization server application SHALL listen on 127.0.0.1 only (defa
 - **THEN** the registration SHALL be rejected with `invalid_redirect_uri`
 
 ### Requirement: Authorization code flow with PKCE
-The authorization server SHALL issue tokens only through the authorization code grant with PKCE (S256) and through refresh. Authorization requests without a code challenge SHALL be rejected. The user SHALL log in with the single local account (`JOBHUNTR_AUTH_USER`, default `jobhuntr`; `JOBHUNTR_AUTH_PASSWORD`, required) and approve the requested scopes on a consent page. A request with no scope SHALL be treated as requesting all three scopes. The access token SHALL be a JWT with `aud` set to the requested `resource` parameter, or to the MCP resource URL when none is given, and with the granted scopes in `scope`. Access tokens SHALL live 1 hour and refresh tokens 30 days.
+The authorization server SHALL issue tokens only through the authorization code grant with PKCE (S256) and through refresh. Authorization requests without a code challenge SHALL be rejected. The user SHALL authenticate as described in "Login with GitHub" and approve the requested scopes on a consent page. A request with no scope SHALL be treated as requesting all three scopes. The access token SHALL be a JWT with `aud` set to the requested `resource` parameter, or to the MCP resource URL when none is given, and with the granted scopes in `scope`. Access tokens SHALL live 1 hour and refresh tokens 30 days.
 
 #### Scenario: Login issues a bound token
 - **WHEN** a registered client completes authorization with a code challenge, `resource=http://127.0.0.1:8080/mcp` and scopes `jobs:read jobs:write`, the user logs in and approves, and the client exchanges the code with the matching verifier
@@ -70,9 +70,24 @@ The authorization server SHALL issue tokens only through the authorization code 
 - **WHEN** a client sends an authorization request without `code_challenge`
 - **THEN** the request SHALL be rejected
 
-#### Scenario: Password not configured
-- **WHEN** the authorization server starts without `JOBHUNTR_AUTH_PASSWORD`
-- **THEN** it SHALL fail to start with a message naming the variable
+### Requirement: Login with GitHub
+The authorization server SHALL hold no user passwords. It SHALL authenticate the user by OAuth login against a GitHub OAuth app (`JOBHUNTR_GITHUB_CLIENT_ID`, `JOBHUNTR_GITHUB_CLIENT_SECRET`), requesting no GitHub scopes beyond the public profile, and SHALL admit only GitHub accounts whose numeric user ID is listed in `JOBHUNTR_ALLOWED_GITHUB_IDS` (comma-separated). Access tokens it issues SHALL carry `sub` = `github:<id>`. The GitHub access token SHALL NOT be stored beyond the login or passed to the MCP server. Each login, refused login and token issuance SHALL be logged at INFO with the GitHub ID and client ID, and never with a token or secret.
+
+#### Scenario: Unauthenticated authorize goes to GitHub
+- **WHEN** a browser with no session opens the authorization endpoint
+- **THEN** it SHALL be redirected to GitHub's authorize URL for the configured OAuth app
+
+#### Scenario: Allowlisted account
+- **WHEN** GitHub returns a user whose `id` is in the allowlist
+- **THEN** the user SHALL reach the consent page and the flow SHALL continue
+
+#### Scenario: Account not on the allowlist
+- **WHEN** GitHub returns a user whose `id` is not in the allowlist
+- **THEN** the authorization server SHALL show an access-denied page, SHALL NOT issue an authorization code, and SHALL log the refused ID
+
+#### Scenario: GitHub settings missing
+- **WHEN** the authorization server starts without `JOBHUNTR_GITHUB_CLIENT_ID`, `JOBHUNTR_GITHUB_CLIENT_SECRET`, or with an empty `JOBHUNTR_ALLOWED_GITHUB_IDS`
+- **THEN** it SHALL fail to start with a message naming the missing variable
 
 ### Requirement: Authorization server persistence
 The authorization server SHALL keep registered clients, authorizations and consents in Postgres in a schema `authserver`, created by its own migrations and separate from the application's tables. It SHALL keep its token signing key in a file outside the repository (default `~/.cache/jobhuntr/auth-server/jwk.json`) readable only by the owner, generating it on first start. After a restart of the authorization server, previously registered clients, unexpired tokens and refresh tokens SHALL keep working.
