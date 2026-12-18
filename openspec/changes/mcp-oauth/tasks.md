@@ -1,13 +1,13 @@
 ## 1. Spike: Claude Code and mcp-remote against the library samples
 
-- [ ] 1.1 Run `mcp-security` 0.1.15's sample authorization server and sample MCP server (`samples/`) locally. Connect Claude Code to the sample server, then connect `mcp-remote` to it. For each client, record in the change folder (`spike-notes.md`):
+- [x] 1.1 Run `mcp-security` 0.1.15's sample authorization server and sample MCP server (`samples/`) locally. Connect Claude Code to the sample server, then connect `mcp-remote` to it. For each client, record in the change folder (`spike-notes.md`):
   - the redirect URI it registers
   - whether it sends `resource` and `scope`
   - which metadata path it fetches
   - whether its tokens survive a client restart
-- [ ] 1.2 Confirm that the library builds and runs with Spring Boot 4.2 and Spring AI 2.1.0, our versions. If it doesn't, note the conflict and decide before going on: pin a different version, or use plain Spring Security for the resource server.
-- [ ] 1.3 Register a GitHub OAuth app for local development (callback `http://127.0.0.1:9000/login/oauth2/code/github`). Check that GitHub accepts the `127.0.0.1` callback, and note your numeric GitHub user ID (`gh api user --jq .id`).
-- [ ] 1.4 Update design.md's Open Questions with what the spike found. If a decision changes, update the decision too.
+- [x] 1.2 Confirm that the library builds and runs with Spring Boot 4.2 and Spring AI 2.1.0, our versions. If it doesn't, note the conflict and decide before going on: pin a different version, or use plain Spring Security for the resource server.
+- [x] 1.3 Register a GitHub OAuth app for local development (callback `http://127.0.0.1:9000/login/oauth2/code/github`). Check that GitHub accepts the `127.0.0.1` callback, and note your numeric GitHub user ID (`gh api user --jq .id`).
+- [x] 1.4 Update design.md's Open Questions with what the spike found. If a decision changes, update the decision too.
 
 ## 2. Security switch in JobHuntr (off mode first)
 
@@ -32,7 +32,7 @@
   - CSRF off
   - stateless
   - startup log names the issuer
-- [ ] 3.2 Make sure Protected Resource Metadata is served at both the root and the `/mcp` path-specific locations, with `scopes_supported`. Add whichever one the library doesn't serve.
+- [ ] 3.2 Protected Resource Metadata: the library serves both the root and `/mcp` paths (spike). Customise it to add `scopes_supported` (`jobs:read jobs:write jobs:trigger`) and drop `tls_client_certificate_bound_access_tokens`.
 - [ ] 3.3 Tests (MockMvc, on mode):
   - no token gives 401, and `WWW-Authenticate` carries `resource_metadata`
   - the metadata document has the right `resource` and `authorization_servers`
@@ -62,9 +62,10 @@
   - depends on Spring Security's authorization server and `mcp-authorization-server:0.1.15`
 - [ ] 5.2 Security configuration:
   - `McpAuthorizationServerConfigurer` with DCR on
-  - the localhost wildcard-port redirect validator, so only loopback redirects are accepted
-  - public clients only, PKCE S256 required
-  - scopes `jobs:read`, `jobs:write`, `jobs:trigger`, and all three when none are requested
+  - our own registration validation (D8): `http` redirect URIs on `localhost` or `127.0.0.1` only, any port and path (the library's default accepted `https://example.com/callback`)
+  - public (`none`) and confidential (`client_secret_post` / `client_secret_basic`) clients, PKCE S256 required for both
+  - requested registration scopes filtered to `jobs:*` and unknown ones dropped, not rejected (the default rejects any scope, which breaks `mcp-remote`); all three when none are left or none are requested
+  - advertised grant types cut to `authorization_code` and `refresh_token`
   - GitHub `oauth2Login` as the login step, followed by the consent page
 - [ ] 5.3 Token customiser:
   - `aud` is the requested `resource`, falling back to the configured MCP resource URL
@@ -84,6 +85,8 @@
 - [ ] 5.7 Tests (Testcontainers Postgres):
   - the metadata endpoint advertises S256 and `registration_endpoint`
   - DCR with a loopback redirect returns a `client_id` and no secret
+  - DCR shaped like `mcp-remote`'s (`client_secret_post`, `scope: openid email profile`) returns 201 with a secret and scopes `jobs:read jobs:write jobs:trigger`
+  - DCR with `scope: jobs:read openid` registers `jobs:read`
   - a non-loopback redirect is rejected
   - authorization without `code_challenge` is rejected
   - an unauthenticated authorize request redirects to GitHub
