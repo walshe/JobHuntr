@@ -1,0 +1,76 @@
+package dev.jobhuntr.authserver;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+
+import com.nimbusds.jose.jwk.RSAKey;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** The signing key file (spec, "Authorization server persistence"; design D6). */
+class JwkFileTest {
+
+	@TempDir
+	Path dir;
+
+	@Test
+	void generatedOnceWithOwnerOnlyPermissionsThenReused() throws Exception {
+		Path file = dir.resolve("auth-server/jwk.json");
+
+		RSAKey first = JwkFile.loadOrCreate(file);
+		RSAKey second = JwkFile.loadOrCreate(file);
+
+		assertThat(second.getKeyID()).isEqualTo(first.getKeyID());
+		assertThat(second.toRSAPublicKey()).isEqualTo(first.toRSAPublicKey());
+		assertThat(first.isPrivate()).isTrue();
+		assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(file))).isEqualTo("rw-------");
+		assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(file.getParent()))).isEqualTo("rwx------");
+	}
+
+	@Test
+	void emptyFileFromAnInterruptedStartIsReplaced() throws Exception {
+		Path file = dir.resolve("jwk.json");
+		Files.createFile(file);
+
+		RSAKey key = JwkFile.loadOrCreate(file);
+
+		assertThat(RSAKey.parse(Files.readString(file)).getKeyID()).isEqualTo(key.getKeyID());
+		assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(file))).isEqualTo("rw-------");
+		try (var files = Files.list(dir)) {
+			assertThat(files).containsExactly(file); // no temp file left behind
+		}
+	}
+
+	@Test
+	void concurrentFirstStartsAgreeOnOneKey() throws Exception {
+		Path file = dir.resolve("jwk.json");
+		var pool = java.util.concurrent.Executors.newFixedThreadPool(8);
+		try {
+			java.util.concurrent.Callable<RSAKey> start = () -> JwkFile.loadOrCreate(file);
+			var keys = pool.invokeAll(java.util.Collections.nCopies(8, start));
+			RSAKey onDisk = RSAKey.parse(Files.readString(file));
+			for (var key : keys) {
+				assertThat(key.get().getKeyID()).isEqualTo(onDisk.getKeyID());
+			}
+		}
+		finally {
+			pool.shutdown();
+		}
+	}
+
+	@Test
+	void existingKeyReadableByOthersIsMadeOwnerOnly() throws Exception {
+		Path file = dir.resolve("jwk.json");
+		RSAKey key = JwkFile.loadOrCreate(file);
+		Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-r--r--"));
+
+		RSAKey reloaded = JwkFile.loadOrCreate(file);
+
+		assertThat(reloaded.getKeyID()).isEqualTo(key.getKeyID());
+		assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(file))).isEqualTo("rw-------");
+	}
+
+}

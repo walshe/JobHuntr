@@ -79,6 +79,15 @@ cp .env.example .env           # then fill in OPENROUTER_API_KEY etc. (mise load
 ./mvnw test -Dtest=LiveIngestionCheck -Dlive=true [-Dlive.sources=jobserve]
 ```
 
+Optional OAuth authorization server for `/mcp` (mcp-oauth change, in progress): a separate Maven project
+in `auth-server/` (package `dev.jobhuntr.authserver`), run with the root wrapper. It needs
+`JOBHUNTR_GITHUB_CLIENT_ID`, `JOBHUNTR_GITHUB_CLIENT_SECRET` and `JOBHUNTR_ALLOWED_GITHUB_IDS` in `.env`.
+
+```sh
+./mvnw -f auth-server/pom.xml spring-boot:run   # 127.0.0.1:9000; tables in schema authserver
+./mvnw -f auth-server/pom.xml test              # its own tests; needs Docker
+```
+
 The toolchain is pinned in `mise.toml` (Java 21, Node for `mcp-remote`).
 
 ## Conventions and gotchas
