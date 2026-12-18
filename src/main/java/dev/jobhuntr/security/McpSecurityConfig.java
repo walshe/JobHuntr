@@ -1,6 +1,9 @@
 package dev.jobhuntr.security;
 
+import java.util.Arrays;
 import java.util.List;
+
+import dev.jobhuntr.mcp.ToolGroup;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,7 +36,7 @@ class McpSecurityConfig {
 	private static final Logger log = LoggerFactory.getLogger(McpSecurityConfig.class);
 
 	/** The scopes tools are grouped into (design D4), advertised in the resource metadata. */
-	static final List<String> SCOPES = List.of("jobs:read", "jobs:write", "jobs:trigger");
+	static final List<String> SCOPES = Arrays.stream(ToolGroup.Group.values()).map(ToolGroup.Group::scope).toList();
 
 	private final McpAuthProperties properties;
 
@@ -109,6 +112,12 @@ class McpSecurityConfig {
 			.requestCache(AbstractHttpConfigurer::disable)
 			.sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.build();
+	}
+
+	/** Scope checks on MCP handlers; a no-op unless auth is on, read from the same bound switch. */
+	@Bean
+	McpScopeAspect mcpScopeAspect() {
+		return new McpScopeAspect(properties);
 	}
 
 	@EventListener(ApplicationReadyEvent.class)

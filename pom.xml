@@ -60,6 +60,11 @@
 			<artifactId>mcp-server-security</artifactId>
 			<version>${mcp-security.version}</version>
 		</dependency>
+		<!-- McpScopeAspect: checks each MCP tool, resource and prompt call against the token's scopes. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-aspectj</artifactId>
+		</dependency>
 		<!-- Model files + ONNX Runtime + DJL tokenizer only: embedding runs in LocalEmbedder. Spring AI's own
 		     TransformersEmbeddingModel pools through DJL's PyTorch engine, which has no Intel Mac build. -->
 		<dependency>
