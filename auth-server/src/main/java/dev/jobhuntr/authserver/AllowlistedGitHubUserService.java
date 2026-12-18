@@ -44,6 +44,11 @@ final class AllowlistedGitHubUserService implements OAuth2UserService<OAuth2User
 		this.allowed = allowed;
 	}
 
+	/** The principal name, and so the token {@code sub}, of a GitHub account. */
+	static String subject(long gitHubId) {
+		return "github:" + gitHubId;
+	}
+
 	@Override
 	public OAuth2User loadUser(OAuth2UserRequest request) throws OAuth2AuthenticationException {
 		OAuth2User user = github.loadUser(request);
@@ -55,7 +60,7 @@ final class AllowlistedGitHubUserService implements OAuth2UserService<OAuth2User
 					"This GitHub account (" + login + ", id " + rawId + ") is not allowed to use JobHuntr.");
 		}
 		Map<String, Object> attributes = new LinkedHashMap<>();
-		attributes.put(NAME_ATTRIBUTE, "github:" + id.longValue());
+		attributes.put(NAME_ATTRIBUTE, subject(id.longValue()));
 		// Strings only: the principal is stored with each authorization as JSON, and Spring Security's
 		// Jackson allowlist won't read a Long back.
 		attributes.put("id", Long.toString(id.longValue()));

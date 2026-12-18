@@ -261,11 +261,48 @@ class AuthorizationFlowTest {
 		assertThat(page).contains("jobs:read").contains("jobs:write").contains("jobs:trigger");
 	}
 
+	@Test
+	void noScopeRequestedMeansTheClientsOwnScopes() throws Exception {
+		String clientId = register("http://localhost:53123/callback", "none", "jobs:read openid", 201)
+			.path("client_id").asString();
+
+		MvcResult result = mvc.perform(authorizeRequest(clientId, "http://localhost:53123/callback",
+				challenge(verifier()), RESOURCE, null).with(gitHubUser())).andReturn();
+
+		assertThat(result.getResponse().getStatus()).isEqualTo(200); // the consent page, not invalid_scope
+		assertThat(result.getResponse().getContentAsString()).contains("jobs:read")
+			.doesNotContain("jobs:write")
+			.doesNotContain("jobs:trigger");
+	}
+
+	@Test
+	void accountTakenOffTheAllowlistGetsNoToken() throws Exception {
+		// Logged in while allowed (as github:2), but the server's allowlist is now only github:1.
+		RequestPostProcessor removed = gitHubUser(2);
+		String verifier = verifier();
+		String clientId = register("http://localhost:53123/callback", "none", null, 201).path("client_id").asString();
+		String code = approve(clientId, "http://localhost:53123/callback", challenge(verifier), removed);
+
+		MvcResult exchange = mvc.perform(post("/oauth2/token").param("grant_type", "authorization_code")
+			.param("code", code)
+			.param("redirect_uri", "http://localhost:53123/callback")
+			.param("client_id", clientId)
+			.param("code_verifier", verifier)).andReturn();
+
+		assertThat(exchange.getResponse().getStatus()).isEqualTo(400);
+		assertThat(exchange.getResponse().getContentAsString()).contains("invalid_grant")
+			.doesNotContain("access_token");
+	}
+
 	// --- helpers -----------------------------------------------------------------------------------
 
 	/** Authorizes as the logged-in GitHub user, approves all scopes, and returns the code. */
 	String approve(String clientId, String redirect, String codeChallenge) throws Exception {
-		String page = mvc.perform(authorizeRequest(clientId, redirect, codeChallenge, RESOURCE, null).with(gitHubUser()))
+		return approve(clientId, redirect, codeChallenge, gitHubUser());
+	}
+
+	String approve(String clientId, String redirect, String codeChallenge, RequestPostProcessor user) throws Exception {
+		String page = mvc.perform(authorizeRequest(clientId, redirect, codeChallenge, RESOURCE, null).with(user))
 			.andReturn()
 			.getResponse()
 			.getContentAsString();
@@ -274,7 +311,7 @@ class AuthorizationFlowTest {
 			.param("scope", "jobs:read")
 			.param("scope", "jobs:write")
 			.param("scope", "jobs:trigger")
-			.with(gitHubUser())).andReturn().getResponse().getRedirectedUrl();
+			.with(user)).andReturn().getResponse().getRedirectedUrl();
 		return queryParam(location, "code");
 	}
 
@@ -283,8 +320,12 @@ class AuthorizationFlowTest {
 	 * GitHub profile, so the flow stores and reads back exactly what a real login would.
 	 */
 	static RequestPostProcessor gitHubUser() {
+		return gitHubUser(1);
+	}
+
+	static RequestPostProcessor gitHubUser(long id) {
 		return oauth2Login().oauth2User(new AllowlistedGitHubUserService(
-				request -> AllowlistedGitHubUserServiceTest.gitHubUser(1, "octo"), Set.of(1L))
+				request -> AllowlistedGitHubUserServiceTest.gitHubUser(id, "octo"), Set.of(id))
 			.loadUser(null));
 	}
 

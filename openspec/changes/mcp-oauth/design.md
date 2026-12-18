@@ -149,9 +149,10 @@ and the key set is refreshed when an unknown key id appears.
 **Defaults:**
 - The authorization server offers all three scopes.
 - The consent page lets the user see them.
-- Clients that ask for no scope get all three. Claude Code asked for none against the sample, which
-  advertises no scopes. Once ours lists them it will probably request them, but this default keeps a
-  scope-less client working.
+- Clients that ask for no scope get every job scope they registered for: all three for a client that
+  registered with none, like Claude Code (which asked for none against the sample, because it advertises
+  no scopes). Using the registration rather than always all three keeps a client registered for fewer
+  scopes from failing with `invalid_scope`.
 
 **Alternatives considered:**
 - **`@PreAuthorize` on every method.** It duplicates the information `@ToolGroup` already holds, and it
@@ -184,7 +185,16 @@ sides support it.
   and Claude Code would fail until its stored auth was cleared.
 
 **Lifetimes:** access tokens 1 hour, refresh tokens 30 days. Refresh tokens are issued to public
-clients that use PKCE, so the user isn't sent back to the browser every hour.
+clients that use PKCE, so the user isn't sent back to the browser every hour. Each rotated refresh
+token gets a fresh 30 days, so a client in daily use never has to log in again. That is a choice, not
+an oversight: what stops a removed account is the allowlist, checked again on every refresh (D7), not
+the refresh lifetime. A fixed 30 days from login would also send Claude Code back to the browser
+monthly for no gain to a single user.
+
+**No revocation for public clients.** Spring's revocation endpoint authenticates the client, and a
+public client has nothing to authenticate with except its `client_id`; the refresh-only exception
+below is not extended to it. Nothing we tested calls revoke. To cut a client off, take its account off
+the allowlist, or delete its row from `authserver.oauth2_authorization`.
 
 **Refresh tokens for public clients.** Spring's authorization server doesn't issue them by default: its
 refresh token generator skips public clients, and it only authenticates a public client by its PKCE
@@ -223,6 +233,10 @@ enough. This makes auth-server two things at once: an OAuth *client* of GitHub, 
 - **The allowlist uses numeric IDs, not usernames,** because usernames can be renamed and then
   re-registered by someone else.
 - **Token claims:** `sub` is `github:<id>`, and a `login` claim carries the username, for logs only.
+- **The allowlist is checked again on every token,** at code exchange and on refresh, not only at
+  login. Otherwise a removed account keeps its access for as long as its client keeps refreshing.
+  Changing the allowlist needs a restart; the account is then cut off at its next refresh, within an
+  hour.
 - **GitHub's own token is not passed on.** It is used once to read the profile and then discarded.
   JobHuntr never sees it. This is the MCP spec's "no token passthrough" rule.
 - **Audit:** one INFO log line per login, refused login and token issued. Each line names the GitHub ID

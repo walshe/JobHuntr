@@ -5,8 +5,10 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.text.ParseException;
+import java.util.Set;
 import java.util.UUID;
 
 import com.nimbusds.jose.JOSEException;
@@ -27,9 +29,30 @@ final class JwkFile {
 	private JwkFile() {
 	}
 
+	/**
+	 * An existing key that others could read (restored from a backup, say) is made owner-only again,
+	 * with a warning: it may already have been copied, and deleting it makes a new one.
+	 */
+	private static void ownerOnly(Path file) throws IOException {
+		Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(file);
+		if (permissions.stream().anyMatch(permission -> !permission.name().startsWith("OWNER_"))) {
+			Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+			log.warn("The signing key {} was readable by others ({}); made it owner-only. If others may have "
+					+ "copied it, delete it and restart to make a new one (everyone then logs in again).", file,
+					PosixFilePermissions.toString(permissions));
+		}
+		Path dir = file.toAbsolutePath().getParent();
+		Set<PosixFilePermission> dirPermissions = Files.getPosixFilePermissions(dir);
+		if (dirPermissions.stream().anyMatch(permission -> !permission.name().startsWith("OWNER_"))) {
+			log.warn("The signing key's directory {} is open to others ({}); consider chmod 700.", dir,
+					PosixFilePermissions.toString(dirPermissions));
+		}
+	}
+
 	static RSAKey loadOrCreate(Path file) {
 		try {
 			if (Files.exists(file) && Files.size(file) > 0) {
+				ownerOnly(file);
 				return RSAKey.parse(Files.readString(file));
 			}
 			RSAKey key = new RSAKeyGenerator(2048).keyID(UUID.randomUUID().toString()).generate();

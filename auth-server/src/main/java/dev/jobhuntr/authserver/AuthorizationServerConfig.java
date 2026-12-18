@@ -87,7 +87,7 @@ class AuthorizationServerConfig {
 								AuthorizationRequestRules.validator(properties.getResource()))
 						.authorizationRequestConverters(converters -> converters
 							.replaceAll(converter -> converter instanceof OAuth2AuthorizationCodeRequestAuthenticationConverter
-									? AuthorizationRequestRules.jobScopesOnly(converter) : converter)));
+									? AuthorizationRequestRules.jobScopesOnly(converter, clients) : converter)));
 					// Public clients (Claude Code) refresh with the refresh token alone; see PublicClientRefresh.
 					server.clientAuthentication(clientAuth -> clientAuth
 						.authenticationConverters(converters -> converters.add(0, PublicClientRefresh.converter()))
@@ -171,7 +171,7 @@ class AuthorizationServerConfig {
 	@Bean
 	OAuth2TokenGenerator<OAuth2Token> tokenGenerator(JWKSource<SecurityContext> signingKey) {
 		JwtGenerator jwt = new JwtGenerator(new NimbusJwtEncoder(signingKey));
-		jwt.setJwtCustomizer(new McpTokenCustomizer(properties.getResource()));
+		jwt.setJwtCustomizer(new McpTokenCustomizer(properties.getResource(), properties.allowedIds()));
 		return new DelegatingOAuth2TokenGenerator(jwt, PublicClientRefresh.refreshTokenGenerator());
 	}
 

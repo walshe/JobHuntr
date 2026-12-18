@@ -1,6 +1,7 @@
 package dev.jobhuntr.authserver;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import org.springaicommunity.mcp.security.authorizationserver.config.LocalhostWildcardPortValidator;
@@ -11,6 +12,8 @@ import org.springframework.security.oauth2.server.authorization.authentication.O
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationException;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationToken;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationValidator;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.web.authentication.AuthenticationConverter;
 
 /** Rules for {@code /oauth2/authorize} requests (mcp-authorization spec, "Authorization code flow with PKCE"). */
@@ -47,20 +50,26 @@ final class AuthorizationRequestRules {
 
 	/**
 	 * Wraps Spring's authorization request converter so the request carries job scopes only: unknown
-	 * scopes are dropped, and none means all three (see {@link JobScopes#filter}). The scope validator
-	 * then checks the result against the client's registered scopes.
+	 * scopes are dropped, and none means all the job scopes the client registered for (all three for a
+	 * client that registered with none, see {@link JobScopes#filter}). The scope validator then checks the
+	 * result against the client's registered scopes.
 	 */
-	static AuthenticationConverter jobScopesOnly(AuthenticationConverter delegate) {
+	static AuthenticationConverter jobScopesOnly(AuthenticationConverter delegate, RegisteredClientRepository clients) {
 		return httpRequest -> {
 			Authentication converted = delegate.convert(httpRequest);
 			if (converted instanceof OAuth2AuthorizationCodeRequestAuthenticationToken request) {
 				return new OAuth2AuthorizationCodeRequestAuthenticationToken(request.getAuthorizationUri(),
 						request.getClientId(), (Authentication) request.getPrincipal(), request.getRedirectUri(),
-						request.getState(), JobScopes.filter(request.getScopes()),
+						request.getState(), JobScopes.filter(request.getScopes(), registeredScopes(clients, request.getClientId())),
 						additionalParameters(request.getAdditionalParameters()));
 			}
 			return converted;
 		};
+	}
+
+	private static Set<String> registeredScopes(RegisteredClientRepository clients, String clientId) {
+		RegisteredClient client = clientId == null ? null : clients.findByClientId(clientId);
+		return client == null ? Set.copyOf(JobScopes.ALL) : client.getScopes(); // unknown client: refused later
 	}
 
 	@SuppressWarnings("unchecked")

@@ -24,6 +24,14 @@ class RulesTest {
 				"jobs:trigger");
 	}
 
+	@Test
+	void nothingUsableMeansTheClientsRegisteredJobScopes() {
+		assertThat(JobScopes.filter(List.of(), List.of("jobs:read"))).containsExactly("jobs:read");
+		assertThat(JobScopes.filter(List.of("openid"), List.of("jobs:trigger", "openid"))).containsExactly("jobs:trigger");
+		assertThat(JobScopes.filter(List.of(), List.of())).containsExactly("jobs:read", "jobs:write", "jobs:trigger");
+		assertThat(JobScopes.filter(List.of("jobs:write"), List.of("jobs:read"))).containsExactly("jobs:write"); // validator refuses it
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = { "http://localhost:53123/callback", "http://127.0.0.1:30976/oauth/callback",
 			"http://localhost/callback", "http://LOCALHOST:1/x" })

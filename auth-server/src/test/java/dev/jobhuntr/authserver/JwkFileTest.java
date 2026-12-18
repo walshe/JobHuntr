@@ -61,4 +61,16 @@ class JwkFileTest {
 		}
 	}
 
+	@Test
+	void existingKeyReadableByOthersIsMadeOwnerOnly() throws Exception {
+		Path file = dir.resolve("jwk.json");
+		RSAKey key = JwkFile.loadOrCreate(file);
+		Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-r--r--"));
+
+		RSAKey reloaded = JwkFile.loadOrCreate(file);
+
+		assertThat(reloaded.getKeyID()).isEqualTo(key.getKeyID());
+		assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(file))).isEqualTo("rw-------");
+	}
+
 }

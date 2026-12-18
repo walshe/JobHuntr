@@ -22,13 +22,28 @@ final class JobScopes {
 	 * "A request with no scope SHALL be treated as requesting all three scopes").
 	 */
 	static Set<String> filter(Collection<String> requested) {
+		Set<String> kept = jobScopesIn(requested);
+		return kept.isEmpty() ? new LinkedHashSet<>(ALL) : kept;
+	}
+
+	/**
+	 * As {@link #filter(Collection)}, but nothing usable left means the job scopes among {@code registered},
+	 * the client's registered scopes (all three if it has none), so a client registered for fewer scopes
+	 * can still leave the scope out.
+	 */
+	static Set<String> filter(Collection<String> requested, Collection<String> registered) {
+		Set<String> kept = jobScopesIn(requested);
+		return kept.isEmpty() ? filter(registered) : kept;
+	}
+
+	private static Set<String> jobScopesIn(Collection<String> scopes) {
 		Set<String> kept = new LinkedHashSet<>();
 		for (String scope : ALL) {
-			if (requested.contains(scope)) {
+			if (scopes.contains(scope)) {
 				kept.add(scope);
 			}
 		}
-		return kept.isEmpty() ? new LinkedHashSet<>(ALL) : kept;
+		return kept;
 	}
 
 }
