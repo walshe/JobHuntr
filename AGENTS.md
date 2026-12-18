@@ -3,6 +3,9 @@
 Context for AI coding assistants (Claude Code, Codex, Cursor, Copilot, Gemini CLI, …) working in
 this repo. `CLAUDE.md` imports this file, so keep the shared guidance here.
 
+**Keep this file current.** When you start or archive an OpenSpec change, or change commands,
+conventions, workflow or rules, update the matching section on the same branch.
+
 ## What this is
 
 JobHuntr is a personal, single-user tool that finds remote contract and freelance roles worldwide

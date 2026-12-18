@@ -31,3 +31,5 @@ rules:
     - MCP tool requirements must state parameters, defaults, and return shape
   tasks:
     - Put risk-reducing spikes before feature work
+    - End with a task to update AGENTS.md if the change adds or alters commands, conventions,
+      gotchas, workflow or rules, and to update its "Current work in progress" line
