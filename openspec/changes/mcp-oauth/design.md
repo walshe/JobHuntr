@@ -24,12 +24,12 @@ sequenceDiagram
     participant B as Browser (you)
     participant G as GitHub
     C->>J: POST /mcp (no token)
-    J-->>C: 401 WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource"
-    C->>J: GET /.well-known/oauth-protected-resource
-    J-->>C: { resource: http://127.0.0.1:8080/mcp, authorization_servers: [http://127.0.0.1:9000] }
+    J-->>C: 401 WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource/mcp"
+    C->>J: GET /.well-known/oauth-protected-resource/mcp
+    J-->>C: { resource: http://127.0.0.1:8080/mcp, authorization_servers: [http://127.0.0.1:9000], scopes_supported: [jobs:*] }
     C->>A: GET /.well-known/oauth-authorization-server
     A-->>C: endpoints, PKCE S256, registration_endpoint, scopes
-    C->>A: POST /connect/register (redirect_uri = http://localhost:<port>/callback)
+    C->>A: POST /oauth2/register (redirect_uri = http://localhost:<port>/…, scope = jobs:*)
     A-->>C: client_id
     C->>B: open /oauth2/authorize?code_challenge=…&resource=http://127.0.0.1:8080/mcp&scope=…
     B->>A: GET /oauth2/authorize (no session)
@@ -75,8 +75,9 @@ sequenceDiagram
 `auth-server/` is a standalone Spring Boot project with its own `pom.xml` and `mvnw` use
 (`./mvnw -f auth-server/pom.xml spring-boot:run`) on 127.0.0.1:9000. It is built on Spring Security's
 authorization server and `mcp-authorization-server` 0.1.15. That library adds Dynamic Client
-Registration that works with MCP clients, resource-indicator support, and a validator that accepts any
-port on a `localhost` redirect URI.
+Registration that works with MCP clients and resource-indicator support. The spike showed that its
+defaults are not enough on their own (see D8): out of the box it accepts any redirect URI, rejects any
+requested scope at registration, and advertises grant types we don't want. We customise those.
 
 **Alternatives considered:**
 - **Running the authorization server inside JobHuntr.** One process, but it blurs the two roles. It
@@ -99,9 +100,13 @@ secures everything by default (HTTP Basic with a generated password). So both mo
   - The startup log states "MCP authentication: off (loopback only)".
 - **On:**
   - A chain requires authentication for all requests, configured with
-    `McpServerOAuth2Configurer.mcpServerOAuth2()`. That gives Protected Resource Metadata, the
-    `WWW-Authenticate` challenge, JWT validation against the issuer, and the audience check
-    (`validateAudienceClaim(true)`).
+    `McpServerOAuth2Configurer.mcpServerOAuth2()`. That gives Protected Resource Metadata (served at
+    both the root and the `/mcp` path, confirmed in the spike), the `WWW-Authenticate` challenge, and
+    the audience check (`validateAudienceClaim(true)`).
+  - We give the configurer our own `JwtDecoder` (D3) instead of its issuer-URI path.
+  - The metadata is customised to add `scopes_supported` (the library leaves it out, and clients
+    choose what to request from it) and to drop the `tls_client_certificate_bound_access_tokens: true`
+    claim, which doesn't apply here.
   - CSRF is off, because these are bearer-token requests with no cookies.
   - The startup log states "MCP authentication: OAuth (issuer …)".
 
@@ -114,6 +119,10 @@ reads more plainly in `.env`, can be set inline the same way `JOBHUNTR_REEXTRACT
 from the profile mechanism.
 
 ### D3. JobHuntr starts even if the authorization server is down
+The spike confirmed this needs our own code: the library's issuer-URI path resolves the issuer at
+startup, and the sample MCP server fails to start ("Unable to resolve the Configuration with the
+provided Issuer") when the authorization server is down. So we build the `JwtDecoder` ourselves.
+
 JWT validation uses an issuer location that is resolved lazily on first use. It does not call
 `JwtDecoders.fromIssuerLocation`, which fetches at startup. JobHuntr therefore starts and ingests
 normally while auth-server is stopped. MCP requests get `401` until it is back. The JWKS is cached,
@@ -137,7 +146,9 @@ and the key set is refreshed when an unknown key id appears.
 **Defaults:**
 - The authorization server offers all three scopes.
 - The consent page lets the user see them.
-- Clients that ask for no scope get all three, so plain Claude Code works without configuration.
+- Clients that ask for no scope get all three. Claude Code asked for none against the sample, which
+  advertises no scopes. Once ours lists them it will probably request them, but this default keeps a
+  scope-less client working.
 
 **Alternatives considered:**
 - **`@PreAuthorize` on every method.** It duplicates the information `@ToolGroup` already holds, and it
@@ -208,13 +219,40 @@ enough. This makes auth-server two things at once: an OAuth *client* of GitHub, 
 - **Checking GitHub organisation or team membership instead of a list.** That needs the `read:org`
   scope and adds nothing for one person. Deferred.
 
-### D8. Clients
+### D8. Clients, and what registration must accept
+The spike (spike-notes.md, findings 7–9) ran both clients against the library's samples. They register
+differently, and the sample's defaults only work for one of them:
+
+| | Claude Code 2.1.352 | `mcp-remote` 0.19.0 |
+|---|---|---|
+| Redirect URI | `http://localhost:<random>/callback` | `http://localhost:<port from server URL>/oauth/callback` |
+| Client type | public (`none`) | confidential (`client_secret_post`) |
+| `scope` at registration | none | `openid email profile` (when the server advertises none) |
+| Sends `resource` | yes | not reached |
+| Result against the sample | full flow works; token survives restart | `400 invalid_scope` at registration |
+
 - **Claude Code:** `claude mcp add --transport http jobhuntr http://127.0.0.1:8080/mcp` stays the same.
-  On the first `401` it runs discovery, DCR and the browser login. It stores the tokens itself.
-- **Claude Desktop:** `mcp-remote` does the same OAuth flow and keeps its tokens under `~/.mcp-auth`.
-- **Redirect URIs:** both clients register `http://localhost:<port>/…` redirects. DCR accepts loopback
-  redirects only. The localhost wildcard-port validator from `mcp-authorization-server` accepts the
-  dynamic port.
+  On the first `401` it runs discovery, DCR and the browser login, and stores the tokens itself.
+- **Claude Desktop:** `mcp-remote` does the same flow and keeps its tokens under `~/.mcp-auth`.
+
+So our registration endpoint departs from the sample's defaults in three ways:
+
+- **Requested scopes are filtered, not rejected.** Spring Authorization Server's open registration
+  rejects any non-empty `scope`. Ours grants the subset of `jobs:read jobs:write jobs:trigger` that is
+  requested, silently drops anything else (such as `openid email profile`), and registers all three
+  when nothing usable is left.
+- **Public and confidential clients are both accepted.** A client asking for `client_secret_post` or
+  `client_secret_basic` gets a secret; one asking for `none` doesn't. Every client must use PKCE S256
+  (`requireProofKey`), secret or not.
+- **Redirect URIs must be loopback.** The sample accepted `https://example.com/callback`. Ours accepts
+  only `http://localhost` and `http://127.0.0.1`, on any port and path, and rejects the rest with
+  `invalid_redirect_uri`.
+
+The advertised grant types are cut down to `authorization_code` and `refresh_token` (the sample also
+offers `client_credentials` and token exchange).
+
+One quirk to expect: after logging in, Claude Code's first `POST /mcp` reused the MCP session ID from
+the failed 401 attempt and got `400`, then recovered on its own. No change is needed for it.
 
 ### D9. Tests
 **JobHuntr (Testcontainers Postgres as now, no real auth-server):**
@@ -245,10 +283,10 @@ and record the result in the README.
   - Pin 0.1.15.
   - Keep everything behind the switch, so the default path doesn't depend on it at runtime.
   - The resource-server side is thin enough to replace with plain Spring Security if needed.
-- **Claude Code's OAuth implementation may differ from the spec in details,** such as the redirect
-  port, whether it sends `resource`, or scope handling. → Mitigation: task 1 is a spike against the
-  library's sample servers before building anything. If Claude Code doesn't send `resource`, the
-  authorization server defaults the audience to the only resource it serves.
+- **Clients differ from the spec and from each other in details.** The spike found real differences
+  (D8): `mcp-remote` registers as a confidential client and asks for OIDC scopes. → Mitigation: the
+  registration rules in D8, and a manual run with both clients (task 6.1). If a client doesn't send
+  `resource`, the authorization server defaults the audience to the only resource it serves.
 - **Adding Spring Security could change behaviour when auth is off,** for example by blocking the SSE
   GET stream, adding CSRF on POST, or creating sessions. → Mitigation: the off-mode chain permits
   everything, and the existing MCP integration tests run in off mode.
@@ -279,10 +317,18 @@ Nothing to migrate. The default is off.
 
 ## Open Questions
 
-- Does Claude Code send the `resource` parameter and a scope list, and what redirect URI does it
-  register? The spike (task 1) answers this.
-- Does `mcp-remote` handle a `401` on the initial POST, or does it expect one on the SSE GET? Also
-  covered by the spike.
-- Which metadata path does `mcp-security` serve: the root, the path-specific one (`/mcp` suffix), or
-  both? The spec requires both, so add whichever is missing. Check this in the spike.
+Answered by the spike (details in spike-notes.md):
+
+- *Does Claude Code send `resource` and a scope list, and what redirect URI does it register?* It sends
+  `resource`. It sent no scope, because the sample advertises none. It registers
+  `http://localhost:<random port>/callback`. See D8.
+- *Does `mcp-remote` handle a `401` on the initial POST?* Yes: it discovers the metadata and tries to
+  register. It then failed on scope at registration, which D8 addresses.
+- *Which metadata path does `mcp-security` serve?* Both the root and the `/mcp` path. Claude Code
+  fetched the `/mcp` one.
 - Off mode does not expose any discovery metadata. That is settled in the specs.
+
+Still open:
+
+- Does `mcp-remote` send `resource`, and does its token survive a restart? It never got past
+  registration against the sample. Check it in the end-to-end run (task 6.1).

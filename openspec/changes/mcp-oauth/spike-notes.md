@@ -93,5 +93,5 @@ Status: **in progress** (2026-12-18). The server-side probes and both client che
 - [ ] Task 1.3: register the GitHub OAuth app (callback
   `http://127.0.0.1:9000/login/oauth2/code/github`) and get the numeric ID with
   `gh api user --jq .id`.
-- [ ] Task 1.4: fold findings 2, 4, 6, 7, 8 and 9 into design.md's decisions and
+- [x] Task 1.4: fold findings 2, 4, 6, 7, 8 and 9 into design.md's decisions and
   Open Questions.

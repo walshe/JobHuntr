@@ -45,7 +45,7 @@ When authentication is on, a tool, resource or prompt call SHALL succeed only if
 - **THEN** it SHALL receive a tool error naming `jobs:trigger`, and no run SHALL start
 
 ### Requirement: Authorization server metadata and registration
-A separate authorization server application SHALL listen on 127.0.0.1 only (default port 9000) and publish OAuth 2.0 Authorization Server Metadata (RFC 8414) at `/.well-known/oauth-authorization-server`, advertising the authorization, token, JWK set and registration endpoints, `code_challenge_methods_supported` containing `S256`, grant types `authorization_code` and `refresh_token`, and scopes `jobs:read`, `jobs:write`, `jobs:trigger`. It SHALL support Dynamic Client Registration (RFC 7591) without an initial access token, accepting only redirect URIs on `localhost` or `127.0.0.1` (any port) and registering public clients (no client secret).
+A separate authorization server application SHALL listen on 127.0.0.1 only (default port 9000) and publish OAuth 2.0 Authorization Server Metadata (RFC 8414) at `/.well-known/oauth-authorization-server`, advertising the authorization, token, JWK set and registration endpoints, `code_challenge_methods_supported` containing `S256`, grant types `authorization_code` and `refresh_token` only, and scopes `jobs:read`, `jobs:write`, `jobs:trigger`. It SHALL support Dynamic Client Registration (RFC 7591) without an initial access token, accepting only `http` redirect URIs on `localhost` or `127.0.0.1` (any port, any path). It SHALL register public clients (`token_endpoint_auth_method` `none`, no secret) and confidential clients (`client_secret_post` or `client_secret_basic`, issued a secret), and SHALL require PKCE S256 for both. A requested `scope` SHALL NOT cause rejection: the client SHALL be registered with the requested scopes that are among `jobs:read`, `jobs:write`, `jobs:trigger`, other scopes SHALL be ignored, and a client left with none SHALL be registered with all three.
 
 #### Scenario: Discovery
 - **WHEN** a client requests `/.well-known/oauth-authorization-server` from the authorization server
@@ -54,6 +54,14 @@ A separate authorization server application SHALL listen on 127.0.0.1 only (defa
 #### Scenario: Client registers itself
 - **WHEN** a client POSTs a registration with redirect URI `http://localhost:53123/callback`
 - **THEN** it SHALL receive 201 with a `client_id` and no client secret
+
+#### Scenario: Confidential client with OIDC scopes registers
+- **WHEN** a client POSTs a registration with redirect URI `http://localhost:30976/oauth/callback`, `token_endpoint_auth_method` `client_secret_post` and `scope` `openid email profile`
+- **THEN** it SHALL receive 201 with a `client_id` and a `client_secret`, and its registered scopes SHALL be `jobs:read jobs:write jobs:trigger`
+
+#### Scenario: Requested job scopes are kept
+- **WHEN** a client registers with `scope` `jobs:read openid`
+- **THEN** it SHALL receive 201 and its registered scope SHALL be `jobs:read`
 
 #### Scenario: Non-loopback redirect refused
 - **WHEN** a client registers with redirect URI `https://example.com/callback`
