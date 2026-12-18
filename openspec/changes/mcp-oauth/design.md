@@ -186,6 +186,19 @@ sides support it.
 **Lifetimes:** access tokens 1 hour, refresh tokens 30 days. Refresh tokens are issued to public
 clients that use PKCE, so the user isn't sent back to the browser every hour.
 
+**Refresh tokens for public clients.** Spring's authorization server doesn't issue them by default: its
+refresh token generator skips public clients, and it only authenticates a public client by its PKCE
+verifier, which a refresh request doesn't carry. Without them Claude Code would reopen the browser every
+hour. So the auth server adds a refresh token generator without that exclusion, and a client
+authentication step that accepts a public client's `client_id` alone **only** on
+`grant_type=refresh_token` requests (code exchanges still go through the PKCE check). OAuth 2.1 allows
+this when refresh tokens rotate, and ours do: every refresh returns a new one and the old one stops
+working.
+
+**Stored JSON.** Authorizations are stored with the principal and token claims as JSON, read back
+through Spring Security's Jackson allowlist. So the principal's attributes are strings, and `aud` is a
+`Collections.singletonList`; a `Long` or a `List.of(...)` can't be read back.
+
 **Alternative considered:** in-memory everything. Simpler, but with the re-registration problem above.
 Rejected, apart from tests.
 
@@ -255,6 +268,13 @@ So our registration endpoint departs from the sample's defaults in three ways:
 - **Redirect URIs must be loopback.** The sample accepted `https://example.com/callback`. Ours accepts
   only `http://localhost` and `http://127.0.0.1`, on any port and path, and rejects the rest with
   `invalid_redirect_uri`.
+
+Two implementation notes from building it:
+- On Spring Security 7.2, the library's `authorizationCodeRequestValidator(...)` has no effect: the
+  authorize endpoint's own validator setting overrides the library's post-processor. Our authorize
+  rules (any port on `localhost`, `resource` must be the MCP URL) are set on the endpoint directly.
+- Spring's GitHub preset always asks GitHub for `read:user`. The registration is spelled out instead,
+  with no GitHub scopes: public profile data (the numeric ID and login) is all the server reads.
 
 The advertised grant types are cut down to `authorization_code` and `refresh_token` (the sample also
 offers `client_credentials` and token exchange).
