@@ -30,7 +30,7 @@ architecture diagrams and the eval.
   first-class fields.
 
 Code lives under `src/main/java/dev/jobhuntr/`, one package per area: `ingestion`, `extraction`,
-`normalise`, `embedding`, `store`, `profile`, `mcp`, `domain`.
+`normalise`, `embedding`, `store`, `profile`, `mcp`, `security`, `domain`.
 
 ## Where the decisions are: OpenSpec
 
@@ -89,7 +89,9 @@ The toolchain is pinned in `mise.toml` (Java 21, Node for `mcp-remote`).
   `src/main/resources/prompts/<version>.st`. Stored documents are not re-extracted automatically:
   start the app once with `JOBHUNTR_REEXTRACT=true` to requeue those with an outdated
   `extractor_version` (paid LLM calls).
-- `/mcp` has no authentication, so keep `server.address=127.0.0.1`.
+- `/mcp` has no authentication by default, so keep `server.address=127.0.0.1`. Spring Security is on
+  the classpath for the optional OAuth mode (`JOBHUNTR_MCP_AUTH`, in progress). In the default off
+  mode, `security/McpSecurityConfig` permits every request; a new endpoint needs no security changes.
 - New job sources implement `ingestion/SourceConnector` (discover, then fetch). Connectors know
   nothing about storage or extraction; the ingestion run stores raw documents and skips unchanged
   ones by content hash.
