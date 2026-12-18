@@ -8,7 +8,9 @@ context: |
 
   Stack: Java, Spring Boot, Spring AI, Postgres + pgvector (docker-compose).
   LLM extraction: OpenRouter via the Spring AI OpenAI starter (model swappable,
-  cheap Claude model by default). Embeddings: local (Spring AI ONNX transformers).
+  cheap open model by default, google/gemma-4-26b-a4b-it, chosen with the
+  extraction eval). Embeddings: local all-MiniLM-L6-v2 run in process with ONNX
+  Runtime (LocalEmbedder), no API calls.
 
   Architecture: ingest broadly from sources (APIs/feeds preferred over scraping),
   store raw documents (bronze), LLM-extract into a normalised job_posting table
@@ -16,8 +18,9 @@ context: |
   re-run when prompts/models change (content-hash cache, extractor_version).
 
   MCP: streamable HTTP bound to 127.0.0.1; Desktop connects via mcp-remote.
-  Security is deferred, but tools are grouped read / write / trigger so they
-  can map onto OAuth scopes later. The agentic surface (tools, resources,
+  No authentication yet, so it stays loopback only. Optional OAuth 2.1 is in
+  progress (change mcp-oauth). Tools are grouped read / write / trigger so they
+  map onto OAuth scopes. The agentic surface (tools, resources,
   prompts) is the primary focus of the project.
 
   Domain: "remote" usually carries eligibility restrictions (regions,
