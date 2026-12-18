@@ -162,6 +162,11 @@ and the key set is refreshed when an unknown key id appears.
   the Protected Resource Metadata.
 - The authorization server puts the requested `resource` into the token's `aud` claim.
 - JobHuntr rejects tokens whose `aud` doesn't contain it.
+- The check is our own validator in the JWT decoder, not the library's `validateAudienceClaim(true)`.
+  The library builds the expected audience, and the metadata's `resource`, from the request's Host
+  header, so a request saying `Host: localhost` would expect a `localhost` audience. Pinning both to
+  the configured URL means a forged Host can't change what is accepted. The cost: clients must use the
+  configured URL (`http://127.0.0.1:8080/mcp`), not `localhost`.
 
 This is the RFC 8707 "token passthrough" defence the MCP spec asks for. It's cheap here because both
 sides support it.

@@ -1,7 +1,10 @@
 package dev.jobhuntr.security;
 
+import java.util.List;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springaicommunity.mcp.security.server.config.McpServerOAuth2Configurer;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -28,6 +31,9 @@ class McpSecurityConfig {
 
 	private static final Logger log = LoggerFactory.getLogger(McpSecurityConfig.class);
 
+	/** The scopes tools are grouped into (design D4), advertised in the resource metadata. */
+	static final List<String> SCOPES = List.of("jobs:read", "jobs:write", "jobs:trigger");
+
 	private final McpAuthProperties properties;
 
 	McpSecurityConfig(McpAuthProperties properties) {
@@ -35,20 +41,54 @@ class McpSecurityConfig {
 	}
 
 	/**
-	 * The one filter chain. The mode comes from the bound {@link McpAuthProperties#isEnabled()}, the same
+	 * The one filter chain, for whichever mode is on. The mode comes from the bound {@link McpAuthProperties#isEnabled()}, the same
 	 * value the startup line reports, rather than a {@code @ConditionalOnProperty} string match: Spring
 	 * binds {@code 0}, {@code no} and {@code off} to false, which a {@code havingValue="false"} condition
 	 * would not, leaving Boot's default lock-everything chain in place.
 	 */
 	@Bean
 	SecurityFilterChain mcpSecurity(HttpSecurity http) throws Exception {
-		if (properties.isEnabled()) {
-			// Task group 3 replaces this with the OAuth resource-server chain. Until then, refuse to start
-			// rather than fall back to Boot's default chain, which would lock every request.
-			throw new IllegalStateException("JOBHUNTR_MCP_AUTH=true, but OAuth mode is not implemented yet "
-					+ "(mcp-oauth task group 3). Unset it to run with MCP authentication off.");
-		}
-		return offMode(http);
+		return properties.isEnabled() ? oauthMode(http, properties) : offMode(http);
+	}
+
+	/**
+	 * OAuth mode: JobHuntr is an OAuth resource server (mcp-authorization spec). Every request needs a
+	 * valid bearer token. The library's configurer adds Protected Resource Metadata at both
+	 * {@code /.well-known/oauth-protected-resource} and {@code .../mcp}, and the {@code 401} challenge whose
+	 * {@code WWW-Authenticate} header points at it. Token checks are ours ({@link McpJwtDecoder}).
+	 */
+	private static SecurityFilterChain oauthMode(HttpSecurity http, McpAuthProperties properties) throws Exception {
+		String issuer = properties.getIssuer();
+		String resource = properties.getResource();
+		return http.authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
+			.with(McpServerOAuth2Configurer.mcpServerOAuth2(), mcp -> mcp.authorizationServer(issuer)
+				.resourcePath("/mcp")
+				.jwtDecoder(new McpJwtDecoder(issuer, resource))
+				// Off because McpJwtDecoder already checks aud, against the configured resource rather than
+				// one built from the request's Host header.
+				.validateAudienceClaim(false)
+				// Replaces the library's default metadata, so it names the authorization server itself.
+				.protectedResourceMetadataCustomizer(metadata -> metadata.resource(resource)
+					.authorizationServers(servers -> {
+						servers.clear();
+						servers.add(issuer);
+					})
+					.resourceName("JobHuntr")
+					// Clients choose what to ask for from this list. Without it Claude Code asked for no
+					// scope at all (spike finding 7).
+					.scopes(scopes -> {
+						scopes.clear();
+						scopes.addAll(SCOPES);
+					})
+					// Spring's default claims certificate-bound tokens, which this server doesn't use.
+					.tlsClientCertificateBoundAccessTokens(false)))
+			.csrf(AbstractHttpConfigurer::disable) // bearer tokens only, no cookies
+			.httpBasic(AbstractHttpConfigurer::disable)
+			.formLogin(AbstractHttpConfigurer::disable)
+			.logout(AbstractHttpConfigurer::disable)
+			.requestCache(AbstractHttpConfigurer::disable)
+			.sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+			.build();
 	}
 
 	/**

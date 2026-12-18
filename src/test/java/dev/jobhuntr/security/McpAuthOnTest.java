@@ -1,0 +1,150 @@
+package dev.jobhuntr.security;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Instant;
+
+import dev.jobhuntr.TestcontainersConfiguration;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * OAuth mode against a fake authorization server with a real key (mcp-authorization spec: "Protected
+ * resource metadata", "Bearer token challenge", "Token validation"). Real signed tokens, so the issuer,
+ * expiry, signature and audience checks all run; {@code jwt()} mock tokens would skip them.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+		properties = { "jobhuntr.ingestion.cron=-", "jobhuntr.mcp.auth.enabled=true" })
+@Import(TestcontainersConfiguration.class)
+class McpAuthOnTest {
+
+	static final FakeAuthorizationServer AS = new FakeAuthorizationServer();
+
+	/** The configured resource: tokens must name it, whatever port the test server runs on. */
+	static final String RESOURCE = "http://127.0.0.1:8080/mcp";
+
+	static final String INITIALIZE = """
+			{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18",\
+			"capabilities":{},"clientInfo":{"name":"auth-on-test","version":"1"}}}""";
+
+	@DynamicPropertySource
+	static void issuer(DynamicPropertyRegistry registry) {
+		registry.add("jobhuntr.mcp.auth.issuer", AS::issuer);
+	}
+
+	@AfterAll
+	static void stopAuthorizationServer() {
+		AS.stop();
+	}
+
+	@LocalServerPort
+	int port;
+
+	final HttpClient http = HttpClient.newHttpClient();
+
+	final JsonMapper json = JsonMapper.builder().build();
+
+	@Test
+	void noTokenGetsChallengePointingAtMetadata() throws Exception {
+		HttpResponse<String> response = initialize(null);
+
+		assertThat(response.statusCode()).isEqualTo(401);
+		assertThat(response.headers().firstValue("WWW-Authenticate")).hasValueSatisfying(header -> assertThat(header)
+			.startsWith("Bearer")
+			.contains("resource_metadata=http://127.0.0.1:" + port + "/.well-known/oauth-protected-resource/mcp"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp" })
+	void metadataNamesResourceIssuerAndScopes(String path) throws Exception {
+		HttpResponse<String> response = http.send(HttpRequest.newBuilder(uri(path)).GET().build(),
+				HttpResponse.BodyHandlers.ofString());
+
+		assertThat(response.statusCode()).isEqualTo(200);
+		JsonNode metadata = json.readTree(response.body());
+		assertThat(metadata.path("resource").asString()).isEqualTo(RESOURCE);
+		assertThat(metadata.path("authorization_servers").values()).extracting(JsonNode::asString)
+			.containsExactly(AS.issuer());
+		assertThat(metadata.path("scopes_supported").values()).extracting(JsonNode::asString)
+			.containsExactly("jobs:read", "jobs:write", "jobs:trigger");
+		assertThat(metadata.path("tls_client_certificate_bound_access_tokens").asBoolean(false)).isFalse();
+	}
+
+	@Test
+	void validTokenIsAccepted() throws Exception {
+		HttpResponse<String> response = initialize(AS.token(AS.issuer(), RESOURCE, "jobs:read", inAnHour()));
+
+		assertThat(response.statusCode()).isEqualTo(200);
+		assertThat(response.body()).contains("\"serverInfo\"");
+	}
+
+	@Test
+	void tokenForAnotherResourceIsRejected() throws Exception {
+		assertInvalidToken(initialize(AS.token(AS.issuer(), "http://127.0.0.1:9999/other", "jobs:read", inAnHour())));
+	}
+
+	@Test
+	void tokenForTheSamePathOnAnotherHostIsRejected() throws Exception {
+		// The library would accept this one if the request's Host said localhost; the configured resource doesn't.
+		assertInvalidToken(initialize(AS.token(AS.issuer(), "http://localhost:" + port + "/mcp", "jobs:read", inAnHour())));
+	}
+
+	@Test
+	void expiredTokenIsRejected() throws Exception {
+		assertInvalidToken(initialize(AS.token(AS.issuer(), RESOURCE, "jobs:read", Instant.now().minusSeconds(600))));
+	}
+
+	@Test
+	void tokenFromAnotherIssuerIsRejected() throws Exception {
+		assertInvalidToken(initialize(AS.token("http://127.0.0.1:1/elsewhere", RESOURCE, "jobs:read", inAnHour())));
+	}
+
+	@Test
+	void tokenSignedByUnknownKeyIsRejected() throws Exception {
+		assertInvalidToken(initialize(FakeAuthorizationServer.tokenFromUnknownKey(AS.issuer(), RESOURCE)));
+	}
+
+	@Test
+	void malformedTokenIsRejected() throws Exception {
+		assertInvalidToken(initialize("not-a-jwt"));
+	}
+
+	private void assertInvalidToken(HttpResponse<String> response) {
+		assertThat(response.statusCode()).isEqualTo(401);
+		assertThat(response.headers().firstValue("WWW-Authenticate")).hasValueSatisfying(
+				header -> assertThat(header).contains("error=\"invalid_token\"").contains("resource_metadata="));
+	}
+
+	private HttpResponse<String> initialize(String token) throws Exception {
+		HttpRequest.Builder request = HttpRequest.newBuilder(uri("/mcp"))
+			.header("Content-Type", "application/json")
+			.header("Accept", "application/json, text/event-stream")
+			.POST(HttpRequest.BodyPublishers.ofString(INITIALIZE));
+		if (token != null) {
+			request.header("Authorization", "Bearer " + token);
+		}
+		return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+	}
+
+	private static Instant inAnHour() {
+		return Instant.now().plusSeconds(3600);
+	}
+
+	private URI uri(String path) {
+		return URI.create("http://127.0.0.1:" + port + path);
+	}
+
+}
