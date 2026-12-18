@@ -197,7 +197,9 @@ working.
 
 **Stored JSON.** Authorizations are stored with the principal and token claims as JSON, read back
 through Spring Security's Jackson allowlist. So the principal's attributes are strings, and `aud` is a
-`Collections.singletonList`; a `Long` or a `List.of(...)` can't be read back.
+`Collections.singletonList`; a `Long` or a `List.of(...)` can't be read back. The principal's
+authorities are rebuilt as well: the ones Spring's GitHub user service returns carry the whole GitHub
+profile (numbers included), which would both store more than D7 allows and break the code exchange.
 
 **Alternative considered:** in-memory everything. Simpler, but with the re-registration problem above.
 Rejected, apart from tests.

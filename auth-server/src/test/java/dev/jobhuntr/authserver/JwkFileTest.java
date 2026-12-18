@@ -30,4 +30,35 @@ class JwkFileTest {
 		assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(file.getParent()))).isEqualTo("rwx------");
 	}
 
+	@Test
+	void emptyFileFromAnInterruptedStartIsReplaced() throws Exception {
+		Path file = dir.resolve("jwk.json");
+		Files.createFile(file);
+
+		RSAKey key = JwkFile.loadOrCreate(file);
+
+		assertThat(RSAKey.parse(Files.readString(file)).getKeyID()).isEqualTo(key.getKeyID());
+		assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(file))).isEqualTo("rw-------");
+		try (var files = Files.list(dir)) {
+			assertThat(files).containsExactly(file); // no temp file left behind
+		}
+	}
+
+	@Test
+	void concurrentFirstStartsAgreeOnOneKey() throws Exception {
+		Path file = dir.resolve("jwk.json");
+		var pool = java.util.concurrent.Executors.newFixedThreadPool(8);
+		try {
+			java.util.concurrent.Callable<RSAKey> start = () -> JwkFile.loadOrCreate(file);
+			var keys = pool.invokeAll(java.util.Collections.nCopies(8, start));
+			RSAKey onDisk = RSAKey.parse(Files.readString(file));
+			for (var key : keys) {
+				assertThat(key.get().getKeyID()).isEqualTo(onDisk.getKeyID());
+			}
+		}
+		finally {
+			pool.shutdown();
+		}
+	}
+
 }

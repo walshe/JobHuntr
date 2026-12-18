@@ -14,14 +14,16 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.security.oauth2.core.user.OAuth2UserAuthority;
 
 /**
  * GitHub login with an allowlist of numeric user IDs (mcp-authorization spec, "Login with GitHub";
  * design D7). GitHub's own access token is used by the delegate to read the profile once and is not kept.
  * <p>
  * An admitted user becomes a principal named {@code github:<id>}, which is the {@code sub} of every token.
- * Only {@code id}, {@code login} and that name are kept, because the principal is stored with each
- * authorization in the database.
+ * Only {@code id}, {@code login} and that name are kept, as strings, in the attributes and the authorities
+ * alike, because the principal is stored with each authorization in the database and read back through
+ * Spring Security's Jackson allowlist.
  */
 final class AllowlistedGitHubUserService implements OAuth2UserService<OAuth2UserRequest, OAuth2User> {
 
@@ -59,7 +61,10 @@ final class AllowlistedGitHubUserService implements OAuth2UserService<OAuth2User
 		attributes.put("id", Long.toString(id.longValue()));
 		attributes.put("login", String.valueOf(login));
 		log.info("GitHub login: github:{} ({})", id.longValue(), login);
-		return new DefaultOAuth2User(user.getAuthorities(), attributes, NAME_ATTRIBUTE);
+		// Fresh authorities too: GitHub's carry the whole profile, numbers included. GitHub's own scopes
+		// (SCOPE_*) are dropped as well; they are not JobHuntr scopes.
+		return new DefaultOAuth2User(Set.of(new OAuth2UserAuthority(attributes, NAME_ATTRIBUTE)), attributes,
+				NAME_ATTRIBUTE);
 	}
 
 }

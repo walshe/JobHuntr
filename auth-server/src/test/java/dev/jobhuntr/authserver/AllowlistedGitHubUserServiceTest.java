@@ -1,15 +1,15 @@
 package dev.jobhuntr.authserver;
 
-import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.security.oauth2.core.user.OAuth2UserAuthority;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -17,9 +17,22 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** GitHub login with the ID allowlist (spec, "Login with GitHub"). GitHub itself is stubbed. */
 class AllowlistedGitHubUserServiceTest {
 
+	/**
+	 * What Spring's {@code DefaultOAuth2UserService} returns for a GitHub login: the whole public profile,
+	 * with numbers, booleans and nulls, both as attributes and inside an {@link OAuth2UserAuthority}.
+	 */
 	static OAuth2User gitHubUser(long id, String login) {
-		return new DefaultOAuth2User(List.of(new SimpleGrantedAuthority("OAUTH2_USER")),
-				Map.of("id", id, "login", login, "email", "someone@example.com", "name", "Someone"), "id");
+		Map<String, Object> profile = new HashMap<>();
+		profile.put("id", id);
+		profile.put("login", login);
+		profile.put("name", "Someone");
+		profile.put("email", "someone@example.com");
+		profile.put("bio", null);
+		profile.put("site_admin", false);
+		profile.put("public_repos", 42);
+		profile.put("followers", 7);
+		profile.put("created_at", "2011-01-25T18:44:36Z");
+		return new DefaultOAuth2User(Set.of(new OAuth2UserAuthority(profile, "id")), profile, "id");
 	}
 
 	@Test
@@ -33,6 +46,9 @@ class AllowlistedGitHubUserServiceTest {
 		assertThat(user.getAttributes()).containsOnlyKeys("sub", "id", "login")
 			.containsEntry("id", "1")
 			.containsEntry("login", "octo");
+		// ...including in the authorities, which are stored with the principal too.
+		assertThat(user.getAuthorities()).singleElement().isInstanceOfSatisfying(OAuth2UserAuthority.class,
+				authority -> assertThat(authority.getAttributes()).isEqualTo(user.getAttributes()));
 	}
 
 	@Test

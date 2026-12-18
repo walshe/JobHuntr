@@ -2,9 +2,9 @@ package dev.jobhuntr.authserver;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.text.ParseException;
 import java.util.UUID;
@@ -29,7 +29,7 @@ final class JwkFile {
 
 	static RSAKey loadOrCreate(Path file) {
 		try {
-			if (Files.exists(file)) {
+			if (Files.exists(file) && Files.size(file) > 0) {
 				return RSAKey.parse(Files.readString(file));
 			}
 			RSAKey key = new RSAKeyGenerator(2048).keyID(UUID.randomUUID().toString()).generate();
@@ -37,13 +37,26 @@ final class JwkFile {
 			if (!Files.exists(dir)) {
 				Files.createDirectories(dir, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
 			}
-			Files.createFile(file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-			Files.writeString(file, key.toJSONString());
+			// Written in full to a private temp file, then linked into place in one step: an interrupted
+			// first start never leaves a half-written key, and unlike a move, the link fails rather than
+			// replacing a key another start has just put there.
+			Path temp = Files.createTempFile(dir, ".jwk-", ".tmp",
+					PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+			try {
+				Files.writeString(temp, key.toJSONString());
+				if (Files.exists(file) && Files.size(file) == 0) {
+					Files.delete(file); // left by an interrupted start; a link is never empty
+				}
+				Files.createLink(file, temp);
+			}
+			catch (FileAlreadyExistsException ex) {
+				return RSAKey.parse(Files.readString(file)); // another start won the race; use its key
+			}
+			finally {
+				Files.deleteIfExists(temp);
+			}
 			log.info("Generated a new token signing key at {}", file);
 			return key;
-		}
-		catch (FileAlreadyExistsException ex) {
-			return loadOrCreate(file); // another start won the race; use its key
 		}
 		catch (IOException ex) {
 			throw new UncheckedIOException("Cannot read or create the signing key " + file, ex);

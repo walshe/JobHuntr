@@ -11,6 +11,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -25,8 +26,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -45,7 +44,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * The authorization server end to end through MockMvc, against Postgres (mcp-authorization spec:
  * "Authorization server metadata and registration", "Authorization code flow with PKCE", "Login with
  * GitHub"). GitHub is never called: a logged-in, allowlisted GitHub user is simulated with
- * {@code oauth2Login()}, shaped as {@link AllowlistedGitHubUserService} would leave it.
+ * {@code oauth2Login()}, built by {@link AllowlistedGitHubUserService} from a stubbed GitHub profile.
  */
 @SpringBootTest(properties = { "jobhuntr.auth.github.client-id=test-client-id",
 		"jobhuntr.auth.github.client-secret=test-client-secret", "jobhuntr.auth.allowed-github-ids=1" })
@@ -160,7 +159,7 @@ class AuthorizationFlowTest {
 		MvcResult result = mvc.perform(authorizeRequest(clientId, "http://localhost:53123/callback", challenge(verifier()),
 				"http://127.0.0.1:9999/other", null).with(gitHubUser())).andReturn();
 		String location = result.getResponse().getRedirectedUrl();
-		assertThat(location).as(describe(result)).isNotNull();
+		assertThat(location).isNotNull();
 
 		assertThat(location).startsWith("http://localhost:53123/callback").contains("error=invalid_target");
 	}
@@ -178,7 +177,7 @@ class AuthorizationFlowTest {
 		// 1. Authorize, asking for two job scopes plus an OIDC one, which is dropped.
 		MvcResult consentPage = mvc.perform(authorizeRequest(clientId, redirect, challenge(verifier), RESOURCE,
 				"jobs:read jobs:write openid").with(gitHubUser())).andReturn();
-		assertThat(consentPage.getResponse().getStatus()).as(describe(consentPage)).isEqualTo(200);
+		assertThat(consentPage.getResponse().getStatus()).isEqualTo(200);
 		String page = consentPage.getResponse().getContentAsString();
 		assertThat(page).contains("jobs:read").contains("jobs:write").doesNotContain("value=\"openid\"");
 
@@ -279,14 +278,14 @@ class AuthorizationFlowTest {
 		return queryParam(location, "code");
 	}
 
-	static String describe(MvcResult result) throws Exception {
-		return result.getResponse().getStatus() + " " + result.getResponse().getErrorMessage() + " "
-				+ result.getResponse().getContentAsString() + " " + result.getResolvedException();
-	}
-
+	/**
+	 * The allowlisted GitHub user as {@link AllowlistedGitHubUserService} leaves it, made from a realistic
+	 * GitHub profile, so the flow stores and reads back exactly what a real login would.
+	 */
 	static RequestPostProcessor gitHubUser() {
-		return oauth2Login().oauth2User(new DefaultOAuth2User(List.of(new SimpleGrantedAuthority("OAUTH2_USER")),
-				Map.of("sub", "github:1", "id", "1", "login", "octo"), "sub"));
+		return oauth2Login().oauth2User(new AllowlistedGitHubUserService(
+				request -> AllowlistedGitHubUserServiceTest.gitHubUser(1, "octo"), Set.of(1L))
+			.loadUser(null));
 	}
 
 	JsonNode register(String redirectUri, String authMethod, String scope, int expectedStatus) throws Exception {
