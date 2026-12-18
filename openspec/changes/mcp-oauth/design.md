@@ -104,6 +104,9 @@ secures everything by default (HTTP Basic with a generated password). So both mo
     both the root and the `/mcp` path, confirmed in the spike), the `WWW-Authenticate` challenge, and
     the audience check (`validateAudienceClaim(true)`).
   - We give the configurer our own `JwtDecoder` (D3) instead of its issuer-URI path.
+  - Session binding (`sessionBinding`) ties each MCP session to the token's `sub`, so another subject's
+    token can't use it (MCP security best practices, session hijacking). Bindings are in memory; a
+    JobHuntr restart drops them along with the sessions themselves.
   - The metadata is customised to add `scopes_supported` (the library leaves it out, and clients
     choose what to request from it) and to drop the `tls_client_certificate_bound_access_tokens: true`
     claim, which doesn't apply here.
@@ -162,6 +165,11 @@ and the key set is refreshed when an unknown key id appears.
   the Protected Resource Metadata.
 - The authorization server puts the requested `resource` into the token's `aud` claim.
 - JobHuntr rejects tokens whose `aud` doesn't contain it.
+- The check is our own validator in the JWT decoder, not the library's `validateAudienceClaim(true)`.
+  The library builds the expected audience, and the metadata's `resource`, from the request's Host
+  header, so a request saying `Host: localhost` would expect a `localhost` audience. Pinning both to
+  the configured URL means a forged Host can't change what is accepted. The cost: clients must use the
+  configured URL (`http://127.0.0.1:8080/mcp`), not `localhost`.
 
 This is the RFC 8707 "token passthrough" defence the MCP spec asks for. It's cheap here because both
 sides support it.

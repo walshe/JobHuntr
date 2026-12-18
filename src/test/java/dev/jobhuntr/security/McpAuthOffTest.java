@@ -18,7 +18,6 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 /**
  * Off mode, the default (mcp-surface spec, "MCP transport"): Spring Security is on the classpath but
@@ -75,14 +74,6 @@ class McpAuthOffTest {
 		McpAuthProperties properties = bind(value);
 		assertThat(properties.isEnabled()).isFalse();
 		assertThat(McpSecurityConfig.describe(properties)).contains("off");
-	}
-
-	/** Until task group 3, switching auth on refuses to start instead of locking every request. */
-	@Test
-	void onModeRefusesToStartUntilImplemented() {
-		McpSecurityConfig config = new McpSecurityConfig(bind("true"));
-		assertThatIllegalStateException().isThrownBy(() -> config.mcpSecurity(null))
-			.withMessageContaining("not implemented yet");
 	}
 
 	private static McpAuthProperties bind(String enabled) {

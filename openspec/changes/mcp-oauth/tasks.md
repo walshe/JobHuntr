@@ -26,14 +26,15 @@
 
 ## 3. Resource server (on mode)
 
-- [ ] 3.1 On-mode `SecurityFilterChain` using `McpServerOAuth2Configurer`:
+- [x] 3.1 On-mode `SecurityFilterChain` using `McpServerOAuth2Configurer`:
   - issuer resolved lazily (D3)
-  - `validateAudienceClaim(true)` against the configured resource
+  - audience checked against the configured resource (our own validator, not the library's `validateAudienceClaim`, which builds the expected audience from the request's Host header; see D5)
   - CSRF off
   - stateless
   - startup log names the issuer
-- [ ] 3.2 Protected Resource Metadata: the library serves both the root and `/mcp` paths (spike). Customise it to add `scopes_supported` (`jobs:read jobs:write jobs:trigger`) and drop `tls_client_certificate_bound_access_tokens`.
-- [ ] 3.3 Tests (MockMvc, on mode):
+  - session binding: each MCP session is tied to the token's `sub` (found in review)
+- [x] 3.2 Protected Resource Metadata: the library serves both the root and `/mcp` paths (spike). Customise it to add `scopes_supported` (`jobs:read jobs:write jobs:trigger`) and drop `tls_client_certificate_bound_access_tokens`.
+- [x] 3.3 Tests (MockMvc, on mode):
   - no token gives 401, and `WWW-Authenticate` carries `resource_metadata`
   - the metadata document has the right `resource` and `authorization_servers`
   - a token with the wrong `aud` gives 401
