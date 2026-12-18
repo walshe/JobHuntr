@@ -41,6 +41,8 @@ relevant spec before changing behaviour.**
 - `openspec/changes/archive/<date>-<name>/` holds finished changes. Their `design.md` files record
   *why* things are the way they are, including the options that were rejected. The MVP's design and
   the model-selection results ("spike 2") are in `archive/2026-12-14-remote-contract-search-mvp/`.
+  The others: `2026-12-14-get-run-live-progress`, `2026-12-17-rss-full-item-content` and
+  `2026-12-17-wwr-location-and-unknown-enums`. Code comments cite these as "design D<n>".
 - `openspec/config.yaml` has the project context and the authoring rules:
   - Proposals always include a Non-goals / Deferred section.
   - MCP tool requirements state parameters, defaults and return shape.
@@ -65,10 +67,31 @@ cp .env.example .env           # then fill in OPENROUTER_API_KEY etc. (mise load
 
 # Extraction eval: makes paid OpenRouter calls, so run it only when asked or after
 # changing the extraction prompt (LlmExtractor.PROMPT_VERSION) or the model.
+# Report and per-document JSON go to target/eval/.
 ./mvnw test -Dtest=ExtractionEvalTest -Deval=true
+./mvnw test -Dtest=ExtractionEvalTest -Deval=true -Deval.models=a/b,c/d -Deval.gate=false  # compare, don't fail
+
+# Live ingestion into a throwaway DB: hits the real sources, and also extracts (paid, about
+# $0.8 per 1000 documents) when OPENROUTER_API_KEY is set. Run only when asked.
+./mvnw test -Dtest=LiveIngestionCheck -Dlive=true [-Dlive.sources=jobserve]
 ```
 
 The toolchain is pinned in `mise.toml` (Java 21, Node for `mcp-remote`).
+
+## Conventions and gotchas
+
+- Use the Maven wrapper (`./mvnw`), not a system Maven. Every test needs Docker running
+  (Testcontainers); there is no in-memory database.
+- Changing the extraction prompt or model: bump `LlmExtractor.PROMPT_VERSION` and add the new
+  `src/main/resources/prompts/<version>.st`. Stored documents are not re-extracted automatically:
+  start the app once with `JOBHUNTR_REEXTRACT=true` to requeue those with an outdated
+  `extractor_version` (paid LLM calls).
+- `/mcp` has no authentication, so keep `server.address=127.0.0.1`.
+- New job sources implement `ingestion/SourceConnector` (discover, then fetch). Connectors know
+  nothing about storage or extraction; the ingestion run stores raw documents and skips unchanged
+  ones by content hash.
+- Read the matching spec in `openspec/specs/` before changing behaviour, and update it through an
+  OpenSpec change rather than editing it directly.
 
 ## Git workflow
 
@@ -77,7 +100,7 @@ The toolchain is pinned in `mise.toml` (Java 21, Node for `mcp-remote`).
   request on GitHub. Don't merge PRs yourself unless asked.
 - Commit or push only when the user asks.
 
-## Privacy rules (the repo is public)
+## Privacy / do-not-commit rules (the repo is public)
 
 - **Never commit** `.env`, `profile.yaml` (the personal candidate profile) or any feed URL that
   carries a token (e.g. JobServe RSS URLs). These are gitignored. Keep them that way.
