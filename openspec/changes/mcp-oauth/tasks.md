@@ -43,12 +43,12 @@
 
 ## 4. Scopes from tool groups
 
-- [ ] 4.1 Add `McpScopeAspect`, active only when auth is on:
+- [x] 4.1 Add `McpScopeAspect`, active only when auth is on:
   - It wraps `@McpTool`, `@McpResource` and `@McpPrompt` methods.
   - It maps `@ToolGroup` to `jobs:read`, `jobs:write` or `jobs:trigger`; resources and prompts count as read.
   - If the current authentication lacks the scope, it returns the tool-error result, or an MCP error for resources and prompts, without calling the method.
-- [ ] 4.2 Extend `ToolGroupTest`, or add a test, so that every `@McpTool` method's group resolves to a scope.
-- [ ] 4.3 Integration tests with `jwt()` tokens:
+- [x] 4.2 Extend `ToolGroupTest`, or add a test, so that every `@McpTool` method's group resolves to a scope.
+- [x] 4.3 Integration tests (real signed tokens from the test's fake authorization server, through a real MCP client):
   - `jobs:read` can call search_jobs
   - `jobs:read` calling set_job_status gets an error naming `jobs:write`, and the status is unchanged
   - `jobs:read jobs:write` calling refresh_sources gets an error naming `jobs:trigger`, and no run starts
