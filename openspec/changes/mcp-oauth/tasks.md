@@ -11,18 +11,18 @@
 
 ## 2. Security switch in JobHuntr (off mode first)
 
-- [ ] 2.1 Add the dependencies:
+- [x] 2.1 Add the dependencies:
   - `spring-boot-starter-security`
   - `spring-boot-starter-oauth2-resource-server`
   - `org.springaicommunity:mcp-server-security:0.1.15`
   - `spring-security-test` (test scope)
-- [ ] 2.2 Add `jobhuntr.mcp.auth.enabled` (`${JOBHUNTR_MCP_AUTH:false}`), `jobhuntr.mcp.auth.issuer` (`${JOBHUNTR_AUTH_ISSUER:http://127.0.0.1:9000}`) and `jobhuntr.mcp.auth.resource` (default `http://127.0.0.1:8080/mcp`) to `application.properties`.
-- [ ] 2.3 Off-mode `SecurityFilterChain`, used when the switch is false:
+- [x] 2.2 Add `jobhuntr.mcp.auth.enabled` (`${JOBHUNTR_MCP_AUTH:false}`), `jobhuntr.mcp.auth.issuer` (`${JOBHUNTR_AUTH_ISSUER:http://127.0.0.1:9000}`) and `jobhuntr.mcp.auth.resource` (default `http://127.0.0.1:8080/mcp`) to `application.properties`.
+- [x] 2.3 Off-mode `SecurityFilterChain`, used when the switch is false:
   - permits all requests
   - turns off CSRF, HTTP Basic, form login and sessions
   - excludes the auto-configured user that has a generated password
   - logs the mode at startup
-- [ ] 2.4 Check that the full existing test suite passes unchanged in off mode. Add a test that `/.well-known/oauth-protected-resource` returns 404 when off.
+- [x] 2.4 Check that the full existing test suite passes unchanged in off mode. Add a test that `/.well-known/oauth-protected-resource` returns 404 when off.
 
 ## 3. Resource server (on mode)
 
