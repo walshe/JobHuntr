@@ -29,6 +29,13 @@ When authentication is on, the system SHALL accept a bearer token only if it is 
 - **WHEN** authentication is on and the authorization server is not running when the application starts
 - **THEN** the application SHALL start, scheduled ingestion SHALL run, and MCP requests SHALL receive 401 until tokens can be validated
 
+### Requirement: Session binding
+When authentication is on, each MCP session SHALL be bound to the `sub` of the token that started it. A request carrying that session's `Mcp-Session-Id` with a valid token for a different subject SHALL receive HTTP 403 and SHALL NOT be processed.
+
+#### Scenario: Another subject reuses a session
+- **WHEN** a client with a token for `github:1` initializes a session, and a request with a valid token for `github:2` sends that session's `Mcp-Session-Id`
+- **THEN** the second request SHALL receive 403, while further requests from `github:1` on the session SHALL succeed
+
 ### Requirement: Scope enforcement
 When authentication is on, a tool, resource or prompt call SHALL succeed only if the token carries the scope of its group (see mcp-surface "Tool groups and annotations"). A call whose token lacks the scope SHALL return a tool error (`isError=true`), or for resources and prompts an MCP error, whose message names the missing scope and says to reconnect and approve it. The call SHALL have no side effects.
 

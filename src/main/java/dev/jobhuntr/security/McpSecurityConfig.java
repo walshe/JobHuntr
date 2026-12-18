@@ -12,6 +12,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.EventListener;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -67,6 +68,9 @@ class McpSecurityConfig {
 				// Off because McpJwtDecoder already checks aud, against the configured resource rather than
 				// one built from the request's Host header.
 				.validateAudienceClaim(false)
+				// Bind each MCP session to the token's subject when it starts; a request on that session
+				// with another subject's token gets 403 (MCP security best practices, session hijacking).
+				.sessionBinding(Customizer.withDefaults())
 				// Replaces the library's default metadata, so it names the authorization server itself.
 				.protectedResourceMetadataCustomizer(metadata -> metadata.resource(resource)
 					.authorizationServers(servers -> {

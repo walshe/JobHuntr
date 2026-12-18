@@ -53,21 +53,26 @@ final class FakeAuthorizationServer {
 
 	/** A token signed by this server's key. */
 	String token(String issuer, String audience, String scope, Instant expires) {
-		return sign(key, issuer, audience, scope, expires);
+		return token("github:1", issuer, audience, scope, expires);
+	}
+
+	/** A token for a given subject, signed by this server's key. */
+	String token(String subject, String issuer, String audience, String scope, Instant expires) {
+		return sign(key, subject, issuer, audience, scope, expires);
 	}
 
 	/** A token that looks right but is signed by a key the server never published. */
 	static String tokenFromUnknownKey(String issuer, String audience) {
-		return sign(newKey("other-key"), issuer, audience, "jobs:read", Instant.now().plusSeconds(3600));
+		return sign(newKey("other-key"), "github:1", issuer, audience, "jobs:read", Instant.now().plusSeconds(3600));
 	}
 
 	void stop() {
 		server.stop(0);
 	}
 
-	private static String sign(RSAKey signingKey, String issuer, String audience, String scope, Instant expires) {
+	private static String sign(RSAKey signingKey, String subject, String issuer, String audience, String scope, Instant expires) {
 		JWTClaimsSet claims = new JWTClaimsSet.Builder().issuer(issuer)
-			.subject("github:1")
+			.subject(subject)
 			.audience(List.of(audience))
 			.claim("scope", scope)
 			.issueTime(Date.from(Instant.now().minusSeconds(60)))

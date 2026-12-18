@@ -122,6 +122,39 @@ class McpAuthOnTest {
 		assertInvalidToken(initialize("not-a-jwt"));
 	}
 
+	@Test
+	void sessionIsBoundToTheSubjectThatStartedIt() throws Exception {
+		String owner = AS.token("github:1", AS.issuer(), RESOURCE, "jobs:read", inAnHour());
+		HttpResponse<String> init = initialize(owner);
+		assertThat(init.statusCode()).isEqualTo(200);
+		String session = init.headers().firstValue("Mcp-Session-Id").orElseThrow();
+
+		// The owner can carry on: the initialized notification, then two calls on the same session.
+		assertThat(send(owner, session, INITIALIZED).statusCode()).isEqualTo(202);
+		assertThat(send(owner, session, TOOLS_LIST).statusCode()).isEqualTo(200);
+		assertThat(send(owner, session, TOOLS_LIST).statusCode()).isEqualTo(200);
+
+		// Another subject's valid token can't use the owner's session.
+		String other = AS.token("github:2", AS.issuer(), RESOURCE, "jobs:read", inAnHour());
+		assertThat(send(other, session, TOOLS_LIST).statusCode()).isEqualTo(403);
+	}
+
+	static final String INITIALIZED = """
+			{"jsonrpc":"2.0","method":"notifications/initialized"}""";
+
+	static final String TOOLS_LIST = """
+			{"jsonrpc":"2.0","id":2,"method":"tools/list"}""";
+
+	private HttpResponse<String> send(String token, String session, String body) throws Exception {
+		return http.send(HttpRequest.newBuilder(uri("/mcp"))
+			.header("Content-Type", "application/json")
+			.header("Accept", "application/json, text/event-stream")
+			.header("Authorization", "Bearer " + token)
+			.header("Mcp-Session-Id", session)
+			.POST(HttpRequest.BodyPublishers.ofString(body))
+			.build(), HttpResponse.BodyHandlers.ofString());
+	}
+
 	private void assertInvalidToken(HttpResponse<String> response) {
 		assertThat(response.statusCode()).isEqualTo(401);
 		assertThat(response.headers().firstValue("WWW-Authenticate")).hasValueSatisfying(

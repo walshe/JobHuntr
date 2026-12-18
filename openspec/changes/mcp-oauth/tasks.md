@@ -32,6 +32,7 @@
   - CSRF off
   - stateless
   - startup log names the issuer
+  - session binding: each MCP session is tied to the token's `sub` (found in review)
 - [x] 3.2 Protected Resource Metadata: the library serves both the root and `/mcp` paths (spike). Customise it to add `scopes_supported` (`jobs:read jobs:write jobs:trigger`) and drop `tls_client_certificate_bound_access_tokens`.
 - [x] 3.3 Tests (MockMvc, on mode):
   - no token gives 401, and `WWW-Authenticate` carries `resource_metadata`

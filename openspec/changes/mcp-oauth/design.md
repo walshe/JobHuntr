@@ -104,6 +104,9 @@ secures everything by default (HTTP Basic with a generated password). So both mo
     both the root and the `/mcp` path, confirmed in the spike), the `WWW-Authenticate` challenge, and
     the audience check (`validateAudienceClaim(true)`).
   - We give the configurer our own `JwtDecoder` (D3) instead of its issuer-URI path.
+  - Session binding (`sessionBinding`) ties each MCP session to the token's `sub`, so another subject's
+    token can't use it (MCP security best practices, session hijacking). Bindings are in memory; a
+    JobHuntr restart drops them along with the sessions themselves.
   - The metadata is customised to add `scopes_supported` (the library leaves it out, and clients
     choose what to request from it) and to drop the `tls_client_certificate_bound_access_tokens: true`
     claim, which doesn't apply here.
