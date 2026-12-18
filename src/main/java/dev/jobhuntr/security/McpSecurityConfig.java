@@ -3,7 +3,6 @@ package dev.jobhuntr.security;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -36,13 +35,28 @@ class McpSecurityConfig {
 	}
 
 	/**
+	 * The one filter chain. The mode comes from the bound {@link McpAuthProperties#isEnabled()}, the same
+	 * value the startup line reports, rather than a {@code @ConditionalOnProperty} string match: Spring
+	 * binds {@code 0}, {@code no} and {@code off} to false, which a {@code havingValue="false"} condition
+	 * would not, leaving Boot's default lock-everything chain in place.
+	 */
+	@Bean
+	SecurityFilterChain mcpSecurity(HttpSecurity http) throws Exception {
+		if (properties.isEnabled()) {
+			// Task group 3 replaces this with the OAuth resource-server chain. Until then, refuse to start
+			// rather than fall back to Boot's default chain, which would lock every request.
+			throw new IllegalStateException("JOBHUNTR_MCP_AUTH=true, but OAuth mode is not implemented yet "
+					+ "(mcp-oauth task group 3). Unset it to run with MCP authentication off.");
+		}
+		return offMode(http);
+	}
+
+	/**
 	 * Off mode (the default): behave as if Spring Security were absent. Every request is permitted; no
 	 * CSRF token, login form, HTTP Basic challenge, logout endpoint or session. The server stays bound to
 	 * 127.0.0.1, which is the only protection in this mode.
 	 */
-	@Bean
-	@ConditionalOnProperty(name = "jobhuntr.mcp.auth.enabled", havingValue = "false", matchIfMissing = true)
-	SecurityFilterChain mcpAuthOff(HttpSecurity http) throws Exception {
+	private static SecurityFilterChain offMode(HttpSecurity http) throws Exception {
 		return http.authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
 			.csrf(AbstractHttpConfigurer::disable)
 			.httpBasic(AbstractHttpConfigurer::disable)
