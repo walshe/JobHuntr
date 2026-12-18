@@ -6,7 +6,7 @@
   - which metadata path it fetches
   - whether its tokens survive a client restart
 - [x] 1.2 Confirm that the library builds and runs with Spring Boot 4.2 and Spring AI 2.1.0, our versions. If it doesn't, note the conflict and decide before going on: pin a different version, or use plain Spring Security for the resource server.
-- [ ] 1.3 Register a GitHub OAuth app for local development (callback `http://127.0.0.1:9000/login/oauth2/code/github`). Check that GitHub accepts the `127.0.0.1` callback, and note your numeric GitHub user ID (`gh api user --jq .id`).
+- [x] 1.3 Register a GitHub OAuth app for local development (callback `http://127.0.0.1:9000/login/oauth2/code/github`). Check that GitHub accepts the `127.0.0.1` callback, and note your numeric GitHub user ID (`gh api user --jq .id`).
 - [x] 1.4 Update design.md's Open Questions with what the spike found. If a decision changes, update the decision too.
 
 ## 2. Security switch in JobHuntr (off mode first)

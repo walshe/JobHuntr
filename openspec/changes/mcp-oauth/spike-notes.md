@@ -1,7 +1,7 @@
 # Spike notes: mcp-security 0.1.15 samples (tasks 1.1–1.3)
 
-Status: **in progress** (2026-12-18). The server-side probes and both client checks (Claude Code,
-`mcp-remote`) are done. Tasks 1.3 (GitHub OAuth app) and 1.4 (fold findings into design.md) are next.
+Status: **done** (2026-12-18). Server-side probes, both client checks and the GitHub OAuth app are
+done, and the findings are folded into design.md (D3, D8).
 
 ## Setup used
 
@@ -90,7 +90,8 @@ Status: **in progress** (2026-12-18). The server-side probes and both client che
 - [ ] Afterwards, remove the test server: `claude mcp remove oauth-spike`.
 - [x] `mcp-remote`: the same checks via `npx -y mcp-remote http://localhost:8090/mcp`. It stores its
   tokens under `~/.mcp-auth`.
-- [ ] Task 1.3: register the GitHub OAuth app (callback
+- [x] Task 1.3: GitHub accepted the `127.0.0.1` callback for an OAuth App. Client ID, secret and the
+  allowlisted ID live in the git-ignored `.env`. Register the GitHub OAuth app (callback
   `http://127.0.0.1:9000/login/oauth2/code/github`) and get the numeric ID with
   `gh api user --jq .id`.
 - [x] Task 1.4: fold findings 2, 4, 6, 7, 8 and 9 into design.md's decisions and
