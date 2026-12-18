@@ -1,7 +1,7 @@
 # Spike notes: mcp-security 0.1.15 samples (tasks 1.1–1.3)
 
-Status: **in progress** (2026-12-17). The server-side probes are done. The client checks (Claude Code,
-`mcp-remote`) are next.
+Status: **in progress** (2026-12-18). The server-side probes and both client checks (Claude Code,
+`mcp-remote`) are done. Tasks 1.3 (GitHub OAuth app) and 1.4 (fold findings into design.md) are next.
 
 ## Setup used
 
@@ -50,19 +50,48 @@ Status: **in progress** (2026-12-17). The server-side probes are done. The clien
    - **But** `https://example.com/callback` also gets `201`.
    - **Action:** add our own loopback-only redirect validation at registration, as the spec requires.
 
+7. **Claude Code (v2.1.352): the full flow works.** From the access logs:
+   - `POST /mcp` → `401`, then it fetches `/.well-known/oauth-protected-resource/mcp` (the
+     path-specific metadata, not the root one), then the authorization server metadata.
+   - It registers a **public** client through DCR with redirect `http://localhost:<random port>/callback`.
+     Note `localhost`, not `127.0.0.1`: loopback validation must accept both.
+   - The authorize request uses PKCE `S256` and sends `resource=http://localhost:8090/mcp` (RFC 8707).
+   - **It sends no `scope` parameter**, because the sample's metadata has no `scopes_supported`.
+     Our metadata must list `jobs:read jobs:write jobs:trigger`, or tokens carry no scopes.
+   - The sample has consent turned off, so no consent screen appeared. Ours turns it on.
+   - After the token exchange, the first `POST /mcp` gets `400` (it reuses the session ID from the
+     failed 401 attempt) and Claude Code recovers by itself. Then initialize and list calls succeed.
+   - The `greet` tool answered "Hello, user!": `sub` is the username, read from the token as expected.
+   - After a restart it reconnects without logging in again, so the token is stored.
+8. **`mcp-remote` (0.19.0) fails against the sample at registration.**
+   - With no `scopes_supported` it registers with `scope: openid email profile` and
+     `token_endpoint_auth_method: client_secret_post` (a **confidential** client, not public),
+     redirect `http://localhost:<port derived from server URL>/oauth/callback`.
+   - The sample returns `400 invalid_scope`. Probing `/oauth2/register` with curl: **any**
+     non-empty `scope` is rejected (`openid`, `profile`, `email` each fail; only an empty scope
+     gets `201`). Spring Authorization Server's open registration does not allow requested scopes.
+   - `--static-oauth-client-metadata '{"scope":""}'` does not help: the empty string is ignored and it
+     falls back to `openid email profile`.
+9. **Consequences for our auth server:**
+   - DCR must **accept requested scopes**: allow any subset of `jobs:read jobs:write jobs:trigger`,
+     and drop (not reject) unknown ones such as `openid email profile`, so `mcp-remote` registers.
+   - DCR must accept `client_secret_post` registrations as well as public ones (`none`). The spec's
+     "public clients only" rule has to change: issue a secret when asked, and still require PKCE.
+   - Loopback redirect validation must accept `localhost` and `127.0.0.1`, any port, any path.
+
 ## Still to do
 
-- [ ] Claude Code: run `claude mcp add --transport http oauth-spike http://localhost:8090/mcp`, then
+- [x] Claude Code: run `claude mcp add --transport http oauth-spike http://localhost:8090/mcp`, then
   `/mcp`, **Authenticate**, and log in with `user` / `password`. Then call `greet`. Restart Claude Code
   and check that it stays connected. Record from the access logs:
   - the redirect URI and port it registers
   - whether it sends `resource` and `scope`
   - which metadata path it fetches
 - [ ] Afterwards, remove the test server: `claude mcp remove oauth-spike`.
-- [ ] `mcp-remote`: the same checks via `npx -y mcp-remote http://localhost:8090/mcp`. It stores its
+- [x] `mcp-remote`: the same checks via `npx -y mcp-remote http://localhost:8090/mcp`. It stores its
   tokens under `~/.mcp-auth`.
 - [ ] Task 1.3: register the GitHub OAuth app (callback
   `http://127.0.0.1:9000/login/oauth2/code/github`) and get the numeric ID with
   `gh api user --jq .id`.
-- [ ] Task 1.4: fold findings 2, 4 and 6, and the client results, into design.md's decisions and
+- [ ] Task 1.4: fold findings 2, 4, 6, 7, 8 and 9 into design.md's decisions and
   Open Questions.
