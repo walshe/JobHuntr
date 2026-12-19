@@ -105,6 +105,7 @@
   4. Call search_jobs and set_job_status.
   5. Restart both servers and confirm Claude Code still works without logging in again.
   6. Repeat with Claude Desktop via `mcp-remote`.
+  7. Check whether JobHuntr's `/mcp` accepts a DPoP-bound token (`Authorization: DPoP …` plus a proof). The auth server issues them to clients that send a DPoP proof; neither tested client does. If `/mcp` doesn't, stop advertising DPoP instead.
 - [ ] 6.2 Manual run with auth off: today's setup works with no changes on the client side.
 - [ ] 6.3 `.env.example`: add `JOBHUNTR_MCP_AUTH`, `JOBHUNTR_AUTH_ISSUER`, `JOBHUNTR_GITHUB_CLIENT_ID`, `JOBHUNTR_GITHUB_CLIENT_SECRET`, `JOBHUNTR_ALLOWED_GITHUB_IDS`, with comments, plus how to register the GitHub OAuth app.
 - [ ] 6.4 README:

@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The signing key file (spec, "Authorization server persistence"; design D6). */
 class JwkFileTest {
@@ -31,16 +32,24 @@ class JwkFileTest {
 	}
 
 	@Test
-	void emptyFileFromAnInterruptedStartIsReplaced() throws Exception {
+	void emptyFileIsRefusedNotReplaced() throws Exception {
 		Path file = dir.resolve("jwk.json");
 		Files.createFile(file);
 
-		RSAKey key = JwkFile.loadOrCreate(file);
+		assertThatThrownBy(() -> JwkFile.loadOrCreate(file)).isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("is empty")
+			.hasMessageContaining("Delete it");
+		assertThat(Files.size(file)).isZero();
+	}
 
-		assertThat(RSAKey.parse(Files.readString(file)).getKeyID()).isEqualTo(key.getKeyID());
-		assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(file))).isEqualTo("rw-------");
+	@Test
+	void noTempFileIsLeftBehind() throws Exception {
+		Path file = dir.resolve("jwk.json");
+
+		JwkFile.loadOrCreate(file);
+
 		try (var files = Files.list(dir)) {
-			assertThat(files).containsExactly(file); // no temp file left behind
+			assertThat(files).containsExactly(file);
 		}
 	}
 

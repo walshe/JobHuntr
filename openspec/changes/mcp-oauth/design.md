@@ -292,6 +292,13 @@ Two implementation notes from building it:
 - Spring 7.2 also serves pushed authorization requests (`/oauth2/par`) by default, without advertising
   them. That endpoint builds its own validator and converter, so it gets the same rules and scope
   filtering explicitly; otherwise a confidential client could push any `resource`.
+- Our token generator (needed for public-client refresh tokens) replaces Spring's default one, and with
+  it Spring's customiser that binds a token to a DPoP key (`cnf.jkt`). Spring still advertises and
+  accepts DPoP, so a DPoP client would get unbound tokens and then fail every refresh. The claim is
+  added in our customiser instead. Neither Claude Code nor `mcp-remote` uses DPoP; whether JobHuntr's
+  `/mcp` accepts DPoP-bound tokens is checked in task 6.1.
+- An empty signing key file is refused with a message, not replaced: the key is linked into place
+  complete, so an empty file means something else went wrong, and deleting it could race another start.
 - Spring's GitHub preset always asks GitHub for `read:user`. The registration is spelled out instead,
   with no GitHub scopes: public profile data (the numeric ID and login) is all the server reads.
 

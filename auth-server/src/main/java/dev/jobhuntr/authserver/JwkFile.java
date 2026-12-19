@@ -55,7 +55,14 @@ final class JwkFile {
 
 	static RSAKey loadOrCreate(Path file) {
 		try {
-			if (Files.exists(file) && Files.size(file) > 0) {
+			if (Files.exists(file)) {
+				if (Files.size(file) == 0) {
+					// Never written by this code, which links a complete file into place. Not deleted here:
+					// two starts could both see it empty, and the second would replace a key the first is
+					// already signing with.
+					throw new IllegalStateException("The signing key " + file
+							+ " is empty, perhaps left by an interrupted start. Delete it and start again.");
+				}
 				ownerOnly(file);
 				return RSAKey.parse(Files.readString(file));
 			}
@@ -71,9 +78,6 @@ final class JwkFile {
 					PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
 			try {
 				Files.writeString(temp, key.toJSONString());
-				if (Files.exists(file) && Files.size(file) == 0) {
-					Files.delete(file); // left by an interrupted start; a link is never empty
-				}
 				Files.createLink(file, temp);
 			}
 			catch (FileAlreadyExistsException ex) {

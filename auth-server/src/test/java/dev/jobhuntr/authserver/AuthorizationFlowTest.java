@@ -15,7 +15,14 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.nimbusds.jose.JOSEObjectType;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.ECDSASigner;
 import com.nimbusds.jose.crypto.RSASSAVerifier;
+import com.nimbusds.jose.jwk.Curve;
+import com.nimbusds.jose.jwk.ECKey;
+import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jwt.JWTClaimsSet;
@@ -298,6 +305,47 @@ class AuthorizationFlowTest {
 		assertThat(exchange.getResponse().getStatus()).isEqualTo(400);
 		assertThat(exchange.getResponse().getContentAsString()).contains("invalid_grant")
 			.doesNotContain("access_token");
+	}
+
+	@Test
+	void dpopClientGetsKeyBoundTokensAndCanRefresh() throws Exception {
+		ECKey dpopKey = new ECKeyGenerator(Curve.P_256).generate();
+		String verifier = verifier();
+		String clientId = register("http://localhost:53123/callback", "none", null, 201).path("client_id").asString();
+		String code = approve(clientId, "http://localhost:53123/callback", challenge(verifier));
+
+		JsonNode tokens = postJson(post("/oauth2/token").header("DPoP", dpopProof(dpopKey))
+			.param("grant_type", "authorization_code")
+			.param("code", code)
+			.param("redirect_uri", "http://localhost:53123/callback")
+			.param("client_id", clientId)
+			.param("code_verifier", verifier));
+		assertThat(tokens.path("token_type").asString()).isEqualTo("DPoP");
+		JWTClaimsSet access = verify(tokens.path("access_token").asString());
+		assertThat(access.getJSONObjectClaim("cnf")).containsEntry("jkt", dpopKey.computeThumbprint().toString());
+
+		// The refresh, with a fresh proof from the same key, is checked against that cnf claim.
+		JsonNode refreshed = postJson(post("/oauth2/token").header("DPoP", dpopProof(dpopKey))
+			.param("grant_type", "refresh_token")
+			.param("refresh_token", tokens.path("refresh_token").asString())
+			.param("client_id", clientId));
+		assertThat(refreshed.path("token_type").asString()).isEqualTo("DPoP");
+		assertThat(verify(refreshed.path("access_token").asString()).getJSONObjectClaim("cnf"))
+			.containsEntry("jkt", dpopKey.computeThumbprint().toString());
+	}
+
+	/** A DPoP proof (RFC 9449) for a POST to the token endpoint as MockMvc addresses it. */
+	static String dpopProof(ECKey key) throws Exception {
+		SignedJWT proof = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.ES256).type(new JOSEObjectType("dpop+jwt"))
+			.jwk(key.toPublicJWK())
+			.build(),
+				new JWTClaimsSet.Builder().jwtID(java.util.UUID.randomUUID().toString())
+					.claim("htm", "POST")
+					.claim("htu", "http://localhost/oauth2/token")
+					.issueTime(new java.util.Date())
+					.build());
+		proof.sign(new ECDSASigner(key));
+		return proof.serialize();
 	}
 
 	@ParameterizedTest
