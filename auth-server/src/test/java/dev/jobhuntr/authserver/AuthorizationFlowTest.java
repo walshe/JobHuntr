@@ -21,6 +21,8 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -83,6 +85,10 @@ class AuthorizationFlowTest {
 		assertThat(strings(metadata.path("code_challenge_methods_supported"))).containsExactly("S256");
 		assertThat(strings(metadata.path("grant_types_supported"))).containsExactly("authorization_code", "refresh_token");
 		assertThat(strings(metadata.path("scopes_supported"))).containsExactly("jobs:read", "jobs:write", "jobs:trigger");
+		assertThat(strings(metadata.path("token_endpoint_auth_methods_supported")))
+			.containsExactly("none", "client_secret_basic", "client_secret_post");
+		assertThat(strings(metadata.path("revocation_endpoint_auth_methods_supported")))
+			.containsExactly("client_secret_basic", "client_secret_post");
 	}
 
 	@Test
@@ -292,6 +298,18 @@ class AuthorizationFlowTest {
 		assertThat(exchange.getResponse().getStatus()).isEqualTo(400);
 		assertThat(exchange.getResponse().getContentAsString()).contains("invalid_grant")
 			.doesNotContain("access_token");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "private_key_jwt", "client_secret_jwt", "tls_client_auth" })
+	void registrationRefusesAuthMethodsClientsCouldNeverUse(String method) throws Exception {
+		MvcResult result = mvc.perform(post("/oauth2/register").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"redirect_uris\":[\"http://localhost:53123/callback\"],\"token_endpoint_auth_method\":\""
+					+ method + "\",\"jwks_uri\":\"https://example.com/jwks\"}"))
+			.andReturn();
+
+		assertThat(result.getResponse().getStatus()).isEqualTo(400);
+		assertThat(result.getResponse().getContentAsString()).contains("invalid_client_metadata");
 	}
 
 	@Test

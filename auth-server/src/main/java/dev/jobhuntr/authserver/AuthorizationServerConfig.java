@@ -113,6 +113,19 @@ class AuthorizationServerConfig {
 						}).scopes(scopes -> {
 							scopes.clear();
 							scopes.addAll(JobScopes.ALL);
+						})
+						// Only the client auth methods registration accepts (no JWT or mTLS methods).
+						.tokenEndpointAuthenticationMethods(methods -> {
+							methods.clear();
+							methods.addAll(ClientRegistrationRules.AUTH_METHODS);
+						})
+						.tokenRevocationEndpointAuthenticationMethods(methods -> {
+							methods.clear();
+							methods.addAll(ClientRegistrationRules.SECRET_AUTH_METHODS);
+						})
+						.tokenIntrospectionEndpointAuthenticationMethods(methods -> {
+							methods.clear();
+							methods.addAll(ClientRegistrationRules.SECRET_AUTH_METHODS);
 						})));
 				}))
 			.exceptionHandling(exceptions -> exceptions

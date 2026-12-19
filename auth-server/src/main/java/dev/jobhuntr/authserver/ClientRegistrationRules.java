@@ -9,6 +9,7 @@ import java.util.function.Consumer;
 
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.server.authorization.OAuth2ClientRegistration;
@@ -28,17 +29,36 @@ final class ClientRegistrationRules {
 
 	private static final Set<String> LOOPBACK_HOSTS = Set.of("localhost", "127.0.0.1");
 
+	/**
+	 * How a registered client may authenticate at the token endpoint: no secret (Claude Code) or a secret
+	 * this server issues (mcp-remote). Spring also accepts JWT and mTLS methods at registration, but the
+	 * client settings below don't carry what those need (a JWK set URL, a signing algorithm, a
+	 * certificate), so such a client would register and then never get a token.
+	 */
+	static final List<String> AUTH_METHODS = List.of(ClientAuthenticationMethod.NONE.getValue(),
+			ClientAuthenticationMethod.CLIENT_SECRET_BASIC.getValue(),
+			ClientAuthenticationMethod.CLIENT_SECRET_POST.getValue());
+
+	/** {@link #AUTH_METHODS} that carry a secret: the only ones revocation and introspection accept. */
+	static final List<String> SECRET_AUTH_METHODS = AUTH_METHODS.subList(1, AUTH_METHODS.size());
+
 	private ClientRegistrationRules() {
 	}
 
 	/**
 	 * Registration validator: every redirect URI must be {@code http} on {@code localhost} or
-	 * {@code 127.0.0.1} (any port, any path, no fragment). Requested scopes are not checked here; the
-	 * converter filters them.
+	 * {@code 127.0.0.1} (any port, any path, no fragment), and the token endpoint auth method, if given,
+	 * one of {@link #AUTH_METHODS} (left out, Spring's default {@code client_secret_basic} applies).
+	 * Requested scopes are not checked here; the converter filters them.
 	 */
 	static Consumer<OAuth2ClientRegistrationAuthenticationContext> validator() {
 		return context -> {
 			OAuth2ClientRegistrationAuthenticationToken token = context.getAuthentication();
+			String authMethod = token.getClientRegistration().getTokenEndpointAuthenticationMethod();
+			if (authMethod != null && !AUTH_METHODS.contains(authMethod)) {
+				throw new OAuth2AuthenticationException(new OAuth2Error("invalid_client_metadata",
+						"token_endpoint_auth_method must be one of " + AUTH_METHODS + ", got " + authMethod, null));
+			}
 			List<String> redirectUris = token.getClientRegistration().getRedirectUris();
 			if (redirectUris == null || redirectUris.isEmpty()) {
 				throw invalidRedirect("at least one redirect_uri is required");
