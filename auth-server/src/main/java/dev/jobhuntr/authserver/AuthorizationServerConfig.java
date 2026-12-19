@@ -27,6 +27,7 @@ import org.springframework.security.oauth2.server.authorization.OAuth2Authorizat
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientRegistrationAuthenticationProvider;
 import org.springframework.security.oauth2.server.authorization.client.JdbcRegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2PushedAuthorizationRequestAuthenticationProvider;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
 import org.springframework.security.oauth2.core.OAuth2Token;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
@@ -88,9 +89,21 @@ class AuthorizationServerConfig {
 						.authorizationRequestConverters(converters -> converters
 							.replaceAll(converter -> converter instanceof OAuth2AuthorizationCodeRequestAuthenticationConverter
 									? AuthorizationRequestRules.jobScopesOnly(converter, clients) : converter)));
+					// Pushed authorization requests (on by default, though not advertised) get the same rules as
+					// the authorize endpoint, or a confidential client could push any resource or scope.
+					server.pushedAuthorizationRequestEndpoint(par -> par
+						.authenticationProviders(providers -> providers.forEach(provider -> {
+							if (provider instanceof OAuth2PushedAuthorizationRequestAuthenticationProvider pushed) {
+								pushed.setAuthenticationValidator(AuthorizationRequestRules.validator(properties.getResource()));
+							}
+						}))
+						.pushedAuthorizationRequestConverters(converters -> converters
+							.replaceAll(converter -> converter instanceof OAuth2AuthorizationCodeRequestAuthenticationConverter
+									? AuthorizationRequestRules.jobScopesOnly(converter, clients) : converter)));
 					// Public clients (Claude Code) refresh with the refresh token alone; see PublicClientRefresh.
 					server.clientAuthentication(clientAuth -> clientAuth
-						.authenticationConverters(converters -> converters.add(0, PublicClientRefresh.converter()))
+						.authenticationConverters(converters -> converters.add(0,
+								PublicClientRefresh.converter(authorizationServerSettings().getTokenEndpoint())))
 						.authenticationProviders(providers -> providers.add(0, PublicClientRefresh.provider(clients))));
 					server.authorizationServerMetadataEndpoint(endpoint -> endpoint
 						.authorizationServerMetadataCustomizer(metadata -> metadata.grantTypes(grants -> {

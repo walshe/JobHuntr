@@ -61,15 +61,21 @@ final class PublicClientRefresh {
 	}
 
 	/**
-	 * Recognises a public client's refresh request: {@code grant_type=refresh_token} with a single
-	 * {@code client_id} and no other client credential. Anything else is left to Spring's converters,
-	 * which is what keeps the PKCE check on code exchanges.
+	 * Recognises a public client's refresh request: a POST to the token endpoint with
+	 * {@code grant_type=refresh_token}, a single {@code client_id} and no other client credential. Anything
+	 * else is left to Spring's converters, which is what keeps the PKCE check on code exchanges. The path
+	 * matters: client authentication also guards revocation, introspection and pushed authorization
+	 * requests, where a {@code grant_type} parameter must not let a bare {@code client_id} through.
 	 */
-	static AuthenticationConverter converter() {
-		return request -> isPublicRefresh(request) ? new OAuth2ClientAuthenticationToken(
+	static AuthenticationConverter converter(String tokenEndpoint) {
+		return request -> isTokenEndpoint(request, tokenEndpoint) && isPublicRefresh(request) ? new OAuth2ClientAuthenticationToken(
 				request.getParameter(OAuth2ParameterNames.CLIENT_ID), ClientAuthenticationMethod.NONE, null,
 				// The request's own grant type, so the provider's check below is independent of this one.
 				Map.of(OAuth2ParameterNames.GRANT_TYPE, request.getParameter(OAuth2ParameterNames.GRANT_TYPE))) : null;
+	}
+
+	private static boolean isTokenEndpoint(HttpServletRequest request, String tokenEndpoint) {
+		return request.getRequestURI().equals(request.getContextPath() + tokenEndpoint);
 	}
 
 	private static boolean isPublicRefresh(HttpServletRequest request) {

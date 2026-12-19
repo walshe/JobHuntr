@@ -294,6 +294,44 @@ class AuthorizationFlowTest {
 			.doesNotContain("access_token");
 	}
 
+	@Test
+	void bareClientIdIsOnlyEnoughForRefreshAtTheTokenEndpoint() throws Exception {
+		String clientId = register("http://localhost:53123/callback", "none", null, 201).path("client_id").asString();
+
+		for (String endpoint : List.of("/oauth2/revoke", "/oauth2/introspect")) {
+			MvcResult result = mvc.perform(post(endpoint).param("token", "anything")
+				.param("client_id", clientId)
+				.param("grant_type", "refresh_token")).andReturn();
+			assertThat(result.getResponse().getStatus()).as(endpoint).isEqualTo(401);
+		}
+	}
+
+	@Test
+	void pushedAuthorizationRequestsFollowTheAuthorizeRules() throws Exception {
+		JsonNode client = register("http://localhost:30976/oauth/callback", "client_secret_post", null, 201);
+		String clientId = client.path("client_id").asString();
+		String secret = client.path("client_secret").asString();
+
+		MvcResult otherResource = mvc.perform(par(clientId, secret, "http://other.example/mcp", "jobs:read")).andReturn();
+		assertThat(otherResource.getResponse().getStatus()).isEqualTo(400);
+		assertThat(otherResource.getResponse().getContentAsString()).contains("invalid_target");
+
+		MvcResult oidcScopes = mvc.perform(par(clientId, secret, RESOURCE, "openid jobs:read")).andReturn();
+		assertThat(oidcScopes.getResponse().getStatus()).as(oidcScopes.getResponse().getContentAsString()).isEqualTo(201); // filtered to jobs:read, not invalid_scope
+	}
+
+	static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder par(String clientId,
+			String secret, String resource, String scope) throws Exception {
+		return post("/oauth2/par").param("client_id", clientId)
+			.param("client_secret", secret)
+			.param("response_type", "code")
+			.param("redirect_uri", "http://localhost:30976/oauth/callback")
+			.param("code_challenge", challenge(verifier()))
+			.param("code_challenge_method", "S256")
+			.param("resource", resource)
+			.param("scope", scope);
+	}
+
 	// --- helpers -----------------------------------------------------------------------------------
 
 	/** Authorizes as the logged-in GitHub user, approves all scopes, and returns the code. */

@@ -73,4 +73,16 @@ class JwkFileTest {
 		assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(file))).isEqualTo("rw-------");
 	}
 
+	@Test
+	void newKeyInAnExistingOpenDirectoryIsStillOwnerOnly() throws Exception {
+		Path open = Files.createDirectory(dir.resolve("open"),
+				PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwxr-xr-x")));
+		Path file = open.resolve("jwk.json");
+
+		JwkFile.loadOrCreate(file); // logs a warning about the directory, which is left as the user made it
+
+		assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(file))).isEqualTo("rw-------");
+		assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(open))).isEqualTo("rwxr-xr-x");
+	}
+
 }

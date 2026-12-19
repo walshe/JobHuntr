@@ -289,6 +289,9 @@ Two implementation notes from building it:
 - On Spring Security 7.2, the library's `authorizationCodeRequestValidator(...)` has no effect: the
   authorize endpoint's own validator setting overrides the library's post-processor. Our authorize
   rules (any port on `localhost`, `resource` must be the MCP URL) are set on the endpoint directly.
+- Spring 7.2 also serves pushed authorization requests (`/oauth2/par`) by default, without advertising
+  them. That endpoint builds its own validator and converter, so it gets the same rules and scope
+  filtering explicitly; otherwise a confidential client could push any `resource`.
 - Spring's GitHub preset always asks GitHub for `read:user`. The registration is spelled out instead,
   with no GitHub scopes: public profile data (the numeric ID and login) is all the server reads.
 
@@ -342,6 +345,13 @@ and record the result in the README.
 - **The GitHub client secret is a secret.** → It lives in `.env`, which is git-ignored, as the
   OpenRouter key does. It is never logged. If it leaks, the damage is limited: someone could pose as
   this GitHub app, but the allowlist still decides who gets JobHuntr tokens.
+- **A stolen refresh token isn't detected when it's reused.** Refresh tokens rotate, but if someone
+  else refreshes with a stolen one first, they keep the chain and the real client is the one that gets
+  `invalid_grant`. Full reuse detection (revoke the whole authorization when a spent token comes back)
+  would need the spent tokens kept and looked up, which Spring's JDBC service can't do. → Accepted for
+  a loopback, single-user server: the tokens live in the client's own storage on this machine. The
+  real client's failed refresh is the signal; the remedy is deleting the account's rows from
+  `authserver.oauth2_authorization` (or taking the account off the allowlist).
 - **More moving parts when auth is on:** two processes plus Postgres. → Acceptable, because it's
   opt-in. The README gives the start order and a troubleshooting note ("401 everywhere: is auth-server
   running?").

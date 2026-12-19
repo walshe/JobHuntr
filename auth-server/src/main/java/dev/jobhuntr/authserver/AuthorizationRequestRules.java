@@ -12,6 +12,7 @@ import org.springframework.security.oauth2.server.authorization.authentication.O
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationException;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationToken;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationValidator;
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2PushedAuthorizationRequestAuthenticationToken;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.web.authentication.AuthenticationConverter;
@@ -60,11 +61,22 @@ final class AuthorizationRequestRules {
 			if (converted instanceof OAuth2AuthorizationCodeRequestAuthenticationToken request) {
 				return new OAuth2AuthorizationCodeRequestAuthenticationToken(request.getAuthorizationUri(),
 						request.getClientId(), (Authentication) request.getPrincipal(), request.getRedirectUri(),
-						request.getState(), JobScopes.filter(request.getScopes(), registeredScopes(clients, request.getClientId())),
+						request.getState(), jobScopes(request.getScopes(), clients, request.getClientId()),
+						additionalParameters(request.getAdditionalParameters()));
+			}
+			// The same converter returns this type at the pushed authorization request endpoint.
+			if (converted instanceof OAuth2PushedAuthorizationRequestAuthenticationToken request) {
+				return new OAuth2PushedAuthorizationRequestAuthenticationToken(request.getAuthorizationUri(),
+						request.getClientId(), (Authentication) request.getPrincipal(), request.getRedirectUri(),
+						request.getState(), jobScopes(request.getScopes(), clients, request.getClientId()),
 						additionalParameters(request.getAdditionalParameters()));
 			}
 			return converted;
 		};
+	}
+
+	private static Set<String> jobScopes(Set<String> requested, RegisteredClientRepository clients, String clientId) {
+		return JobScopes.filter(requested, registeredScopes(clients, clientId));
 	}
 
 	private static Set<String> registeredScopes(RegisteredClientRepository clients, String clientId) {

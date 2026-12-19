@@ -41,11 +41,15 @@ final class JwkFile {
 					+ "copied it, delete it and restart to make a new one (everyone then logs in again).", file,
 					PosixFilePermissions.toString(permissions));
 		}
-		Path dir = file.toAbsolutePath().getParent();
-		Set<PosixFilePermission> dirPermissions = Files.getPosixFilePermissions(dir);
-		if (dirPermissions.stream().anyMatch(permission -> !permission.name().startsWith("OWNER_"))) {
+		warnIfOpen(file.toAbsolutePath().getParent());
+	}
+
+	/** A directory we didn't create may be open to others; say so, but leave the user's directory alone. */
+	private static void warnIfOpen(Path dir) throws IOException {
+		Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(dir);
+		if (permissions.stream().anyMatch(permission -> !permission.name().startsWith("OWNER_"))) {
 			log.warn("The signing key's directory {} is open to others ({}); consider chmod 700.", dir,
-					PosixFilePermissions.toString(dirPermissions));
+					PosixFilePermissions.toString(permissions));
 		}
 	}
 
@@ -79,6 +83,7 @@ final class JwkFile {
 				Files.deleteIfExists(temp);
 			}
 			log.info("Generated a new token signing key at {}", file);
+			warnIfOpen(dir);
 			return key;
 		}
 		catch (IOException ex) {
