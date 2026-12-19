@@ -149,9 +149,10 @@ and the key set is refreshed when an unknown key id appears.
 **Defaults:**
 - The authorization server offers all three scopes.
 - The consent page lets the user see them.
-- Clients that ask for no scope get all three. Claude Code asked for none against the sample, which
-  advertises no scopes. Once ours lists them it will probably request them, but this default keeps a
-  scope-less client working.
+- Clients that ask for no scope get every job scope they registered for: all three for a client that
+  registered with none, like Claude Code (which asked for none against the sample, because it advertises
+  no scopes). Using the registration rather than always all three keeps a client registered for fewer
+  scopes from failing with `invalid_scope`.
 
 **Alternatives considered:**
 - **`@PreAuthorize` on every method.** It duplicates the information `@ToolGroup` already holds, and it
@@ -184,7 +185,31 @@ sides support it.
   and Claude Code would fail until its stored auth was cleared.
 
 **Lifetimes:** access tokens 1 hour, refresh tokens 30 days. Refresh tokens are issued to public
-clients that use PKCE, so the user isn't sent back to the browser every hour.
+clients that use PKCE, so the user isn't sent back to the browser every hour. Each rotated refresh
+token gets a fresh 30 days, so a client in daily use never has to log in again. That is a choice, not
+an oversight: what stops a removed account is the allowlist, checked again on every refresh (D7), not
+the refresh lifetime. A fixed 30 days from login would also send Claude Code back to the browser
+monthly for no gain to a single user.
+
+**No revocation for public clients.** Spring's revocation endpoint authenticates the client, and a
+public client has nothing to authenticate with except its `client_id`; the refresh-only exception
+below is not extended to it. Nothing we tested calls revoke. To cut a client off, take its account off
+the allowlist, or delete its row from `authserver.oauth2_authorization`.
+
+**Refresh tokens for public clients.** Spring's authorization server doesn't issue them by default: its
+refresh token generator skips public clients, and it only authenticates a public client by its PKCE
+verifier, which a refresh request doesn't carry. Without them Claude Code would reopen the browser every
+hour. So the auth server adds a refresh token generator without that exclusion, and a client
+authentication step that accepts a public client's `client_id` alone **only** on
+`grant_type=refresh_token` requests (code exchanges still go through the PKCE check). OAuth 2.1 allows
+this when refresh tokens rotate, and ours do: every refresh returns a new one and the old one stops
+working.
+
+**Stored JSON.** Authorizations are stored with the principal and token claims as JSON, read back
+through Spring Security's Jackson allowlist. So the principal's attributes are strings, and `aud` is a
+`Collections.singletonList`; a `Long` or a `List.of(...)` can't be read back. The principal's
+authorities are rebuilt as well: the ones Spring's GitHub user service returns carry the whole GitHub
+profile (numbers included), which would both store more than D7 allows and break the code exchange.
 
 **Alternative considered:** in-memory everything. Simpler, but with the re-registration problem above.
 Rejected, apart from tests.
@@ -208,6 +233,10 @@ enough. This makes auth-server two things at once: an OAuth *client* of GitHub, 
 - **The allowlist uses numeric IDs, not usernames,** because usernames can be renamed and then
   re-registered by someone else.
 - **Token claims:** `sub` is `github:<id>`, and a `login` claim carries the username, for logs only.
+- **The allowlist is checked again on every token,** at code exchange and on refresh, not only at
+  login. Otherwise a removed account keeps its access for as long as its client keeps refreshing.
+  Changing the allowlist needs a restart; the account is then cut off at its next refresh, within an
+  hour.
 - **GitHub's own token is not passed on.** It is used once to read the profile and then discarded.
   JobHuntr never sees it. This is the MCP spec's "no token passthrough" rule.
 - **Audit:** one INFO log line per login, refused login and token issued. Each line names the GitHub ID
@@ -255,6 +284,23 @@ So our registration endpoint departs from the sample's defaults in three ways:
 - **Redirect URIs must be loopback.** The sample accepted `https://example.com/callback`. Ours accepts
   only `http://localhost` and `http://127.0.0.1`, on any port and path, and rejects the rest with
   `invalid_redirect_uri`.
+
+Two implementation notes from building it:
+- On Spring Security 7.2, the library's `authorizationCodeRequestValidator(...)` has no effect: the
+  authorize endpoint's own validator setting overrides the library's post-processor. Our authorize
+  rules (any port on `localhost`, `resource` must be the MCP URL) are set on the endpoint directly.
+- Spring 7.2 also serves pushed authorization requests (`/oauth2/par`) by default, without advertising
+  them. That endpoint builds its own validator and converter, so it gets the same rules and scope
+  filtering explicitly; otherwise a confidential client could push any `resource`.
+- Our token generator (needed for public-client refresh tokens) replaces Spring's default one, and with
+  it Spring's customiser that binds a token to a DPoP key (`cnf.jkt`). Spring still advertises and
+  accepts DPoP, so a DPoP client would get unbound tokens and then fail every refresh. The claim is
+  added in our customiser instead. Neither Claude Code nor `mcp-remote` uses DPoP; whether JobHuntr's
+  `/mcp` accepts DPoP-bound tokens is checked in task 6.1.
+- An empty signing key file is refused with a message, not replaced: the key is linked into place
+  complete, so an empty file means something else went wrong, and deleting it could race another start.
+- Spring's GitHub preset always asks GitHub for `read:user`. The registration is spelled out instead,
+  with no GitHub scopes: public profile data (the numeric ID and login) is all the server reads.
 
 The advertised grant types are cut down to `authorization_code` and `refresh_token` (the sample also
 offers `client_credentials` and token exchange).
@@ -306,6 +352,13 @@ and record the result in the README.
 - **The GitHub client secret is a secret.** → It lives in `.env`, which is git-ignored, as the
   OpenRouter key does. It is never logged. If it leaks, the damage is limited: someone could pose as
   this GitHub app, but the allowlist still decides who gets JobHuntr tokens.
+- **A stolen refresh token isn't detected when it's reused.** Refresh tokens rotate, but if someone
+  else refreshes with a stolen one first, they keep the chain and the real client is the one that gets
+  `invalid_grant`. Full reuse detection (revoke the whole authorization when a spent token comes back)
+  would need the spent tokens kept and looked up, which Spring's JDBC service can't do. → Accepted for
+  a loopback, single-user server: the tokens live in the client's own storage on this machine. The
+  real client's failed refresh is the signal; the remedy is deleting the account's rows from
+  `authserver.oauth2_authorization` (or taking the account off the allowlist).
 - **More moving parts when auth is on:** two processes plus Postgres. → Acceptable, because it's
   opt-in. The README gives the start order and a troubleshooting note ("401 everywhere: is auth-server
   running?").

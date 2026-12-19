@@ -52,7 +52,7 @@ When authentication is on, a tool, resource or prompt call SHALL succeed only if
 - **THEN** it SHALL receive a tool error naming `jobs:trigger`, and no run SHALL start
 
 ### Requirement: Authorization server metadata and registration
-A separate authorization server application SHALL listen on 127.0.0.1 only (default port 9000) and publish OAuth 2.0 Authorization Server Metadata (RFC 8414) at `/.well-known/oauth-authorization-server`, advertising the authorization, token, JWK set and registration endpoints, `code_challenge_methods_supported` containing `S256`, grant types `authorization_code` and `refresh_token` only, and scopes `jobs:read`, `jobs:write`, `jobs:trigger`. It SHALL support Dynamic Client Registration (RFC 7591) without an initial access token, accepting only `http` redirect URIs on `localhost` or `127.0.0.1` (any port, any path). It SHALL register public clients (`token_endpoint_auth_method` `none`, no secret) and confidential clients (`client_secret_post` or `client_secret_basic`, issued a secret), and SHALL require PKCE S256 for both. A requested `scope` SHALL NOT cause rejection: the client SHALL be registered with the requested scopes that are among `jobs:read`, `jobs:write`, `jobs:trigger`, other scopes SHALL be ignored, and a client left with none SHALL be registered with all three.
+A separate authorization server application SHALL listen on 127.0.0.1 only (default port 9000) and publish OAuth 2.0 Authorization Server Metadata (RFC 8414) at `/.well-known/oauth-authorization-server`, advertising the authorization, token, JWK set and registration endpoints, `code_challenge_methods_supported` containing `S256`, grant types `authorization_code` and `refresh_token` only, and scopes `jobs:read`, `jobs:write`, `jobs:trigger`. It SHALL support Dynamic Client Registration (RFC 7591) without an initial access token, accepting only `http` redirect URIs on `localhost` or `127.0.0.1` (any port, any path). It SHALL register public clients (`token_endpoint_auth_method` `none`, no secret) and confidential clients (`client_secret_post` or `client_secret_basic`, issued a secret), SHALL reject any other `token_endpoint_auth_method`, and SHALL require PKCE S256 for both. A requested `scope` SHALL NOT cause rejection: the client SHALL be registered with the requested scopes that are among `jobs:read`, `jobs:write`, `jobs:trigger`, other scopes SHALL be ignored, and a client left with none SHALL be registered with all three.
 
 #### Scenario: Discovery
 - **WHEN** a client requests `/.well-known/oauth-authorization-server` from the authorization server
@@ -70,23 +70,31 @@ A separate authorization server application SHALL listen on 127.0.0.1 only (defa
 - **WHEN** a client registers with `scope` `jobs:read openid`
 - **THEN** it SHALL receive 201 and its registered scope SHALL be `jobs:read`
 
+#### Scenario: Unusable client authentication method refused
+- **WHEN** a client registers with `token_endpoint_auth_method` other than `none`, `client_secret_basic` or `client_secret_post` (such as `private_key_jwt`)
+- **THEN** the registration SHALL be rejected with `invalid_client_metadata`, and the metadata SHALL advertise only those three methods
+
 #### Scenario: Non-loopback redirect refused
 - **WHEN** a client registers with redirect URI `https://example.com/callback`
 - **THEN** the registration SHALL be rejected with `invalid_redirect_uri`
 
 ### Requirement: Authorization code flow with PKCE
-The authorization server SHALL issue tokens only through the authorization code grant with PKCE (S256) and through refresh. Authorization requests without a code challenge SHALL be rejected. The user SHALL authenticate as described in "Login with GitHub" and approve the requested scopes on a consent page. A request with no scope SHALL be treated as requesting all three scopes. The access token SHALL be a JWT with `aud` set to the requested `resource` parameter, or to the MCP resource URL when none is given, and with the granted scopes in `scope`. Access tokens SHALL live 1 hour and refresh tokens 30 days.
+The authorization server SHALL issue tokens only through the authorization code grant with PKCE (S256) and through refresh. Authorization requests without a code challenge SHALL be rejected. The user SHALL authenticate as described in "Login with GitHub" and approve the requested scopes on a consent page. A request with no scope SHALL be treated as requesting all the job scopes the client registered for (all three for a client that registered for none). The access token SHALL be a JWT with `aud` set to the requested `resource` parameter, or to the MCP resource URL when none is given, and with the granted scopes in `scope`. Access tokens SHALL live 1 hour and refresh tokens 30 days.
 
 #### Scenario: Login issues a bound token
 - **WHEN** a registered client completes authorization with a code challenge, `resource=http://127.0.0.1:8080/mcp` and scopes `jobs:read jobs:write`, the user logs in and approves, and the client exchanges the code with the matching verifier
 - **THEN** it SHALL receive a JWT access token with `aud` containing `http://127.0.0.1:8080/mcp` and `scope` `jobs:read jobs:write`, and a refresh token
+
+#### Scenario: No scope requested
+- **WHEN** a client registered with scope `jobs:read` sends an authorization request with no `scope`
+- **THEN** the consent page SHALL offer `jobs:read` only, and the request SHALL NOT fail with `invalid_scope`
 
 #### Scenario: Missing PKCE
 - **WHEN** a client sends an authorization request without `code_challenge`
 - **THEN** the request SHALL be rejected
 
 ### Requirement: Login with GitHub
-The authorization server SHALL hold no user passwords. It SHALL authenticate the user by OAuth login against a GitHub OAuth app (`JOBHUNTR_GITHUB_CLIENT_ID`, `JOBHUNTR_GITHUB_CLIENT_SECRET`), requesting no GitHub scopes beyond the public profile, and SHALL admit only GitHub accounts whose numeric user ID is listed in `JOBHUNTR_ALLOWED_GITHUB_IDS` (comma-separated). Access tokens it issues SHALL carry `sub` = `github:<id>`. The GitHub access token SHALL NOT be stored beyond the login or passed to the MCP server. Each login, refused login and token issuance SHALL be logged at INFO with the GitHub ID and client ID, and never with a token or secret.
+The authorization server SHALL hold no user passwords. It SHALL authenticate the user by OAuth login against a GitHub OAuth app (`JOBHUNTR_GITHUB_CLIENT_ID`, `JOBHUNTR_GITHUB_CLIENT_SECRET`), requesting no GitHub scopes beyond the public profile, and SHALL admit only GitHub accounts whose numeric user ID is listed in `JOBHUNTR_ALLOWED_GITHUB_IDS` (comma-separated). Access tokens it issues SHALL carry `sub` = `github:<id>`. The allowlist SHALL be checked again whenever a token is issued, at code exchange and on refresh, so an account removed from it (followed by a restart) gets no further tokens. The GitHub access token SHALL NOT be stored beyond the login or passed to the MCP server. Each login, refused login and token issuance SHALL be logged at INFO with the GitHub ID and client ID, and never with a token or secret.
 
 #### Scenario: Unauthenticated authorize goes to GitHub
 - **WHEN** a browser with no session opens the authorization endpoint
@@ -99,6 +107,10 @@ The authorization server SHALL hold no user passwords. It SHALL authenticate the
 #### Scenario: Account not on the allowlist
 - **WHEN** GitHub returns a user whose `id` is not in the allowlist
 - **THEN** the authorization server SHALL show an access-denied page, SHALL NOT issue an authorization code, and SHALL log the refused ID
+
+#### Scenario: Account removed from the allowlist
+- **WHEN** a client holds a refresh token for `github:<id>` and that ID is no longer in `JOBHUNTR_ALLOWED_GITHUB_IDS`
+- **THEN** the refresh SHALL fail with `invalid_grant` and no access token SHALL be issued
 
 #### Scenario: GitHub settings missing
 - **WHEN** the authorization server starts without `JOBHUNTR_GITHUB_CLIENT_ID`, `JOBHUNTR_GITHUB_CLIENT_SECRET`, or with an empty `JOBHUNTR_ALLOWED_GITHUB_IDS`

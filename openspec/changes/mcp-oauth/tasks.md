@@ -56,34 +56,34 @@
 
 ## 5. Authorization server app (`auth-server/`)
 
-- [ ] 5.1 Scaffold a standalone Spring Boot 4.2 project in `auth-server/`:
+- [x] 5.1 Scaffold a standalone Spring Boot 4.2 project in `auth-server/`:
   - its own `pom.xml`, using the root Maven wrapper with `-f auth-server/pom.xml`
   - `server.address=127.0.0.1`, port 9000
   - a distinct session cookie name
   - depends on Spring Security's authorization server and `mcp-authorization-server:0.1.15`
-- [ ] 5.2 Security configuration:
+- [x] 5.2 Security configuration:
   - `McpAuthorizationServerConfigurer` with DCR on
   - our own registration validation (D8): `http` redirect URIs on `localhost` or `127.0.0.1` only, any port and path (the library's default accepted `https://example.com/callback`)
   - public (`none`) and confidential (`client_secret_post` / `client_secret_basic`) clients, PKCE S256 required for both
   - requested registration scopes filtered to `jobs:*` and unknown ones dropped, not rejected (the default rejects any scope, which breaks `mcp-remote`); all three when none are left or none are requested
   - advertised grant types cut to `authorization_code` and `refresh_token`
   - GitHub `oauth2Login` as the login step, followed by the consent page
-- [ ] 5.3 Token customiser:
+- [x] 5.3 Token customiser:
   - `aud` is the requested `resource`, falling back to the configured MCP resource URL
   - `scope` is the granted scopes
   - access tokens live 1 hour, refresh tokens 30 days, and refresh tokens are issued to PKCE public clients
-- [ ] 5.4 GitHub login:
+- [x] 5.4 GitHub login:
   - an `oauth2Login` client registration from `JOBHUNTR_GITHUB_CLIENT_ID` and `JOBHUNTR_GITHUB_CLIENT_SECRET`
   - a user service that admits only IDs in `JOBHUNTR_ALLOWED_GITHUB_IDS` and refuses the rest with an access-denied page
   - `sub = github:<id>` and a `login` claim in issued tokens
   - INFO audit lines for logins, refusals and token issuance
   - fail at startup when any of the three settings is missing or the allowlist is empty
-- [ ] 5.5 Persistence:
+- [x] 5.5 Persistence:
   - Flyway migrations in schema `authserver` for registered clients, authorizations and consents, using Spring Security's JDBC schemas
   - JDBC repositories for each
   - the datasource is the existing Postgres on 127.0.0.1:5433
-- [ ] 5.6 Signing key: RSA JWK generated on first start into `~/.cache/jobhuntr/auth-server/jwk.json` with owner-only permissions, and reused after that.
-- [ ] 5.7 Tests (Testcontainers Postgres):
+- [x] 5.6 Signing key: RSA JWK generated on first start into `~/.cache/jobhuntr/auth-server/jwk.json` with owner-only permissions, and reused after that.
+- [x] 5.7 Tests (Testcontainers Postgres):
   - the metadata endpoint advertises S256 and `registration_endpoint`
   - DCR with a loopback redirect returns a `client_id` and no secret
   - DCR shaped like `mcp-remote`'s (`client_secret_post`, `scope: openid email profile`) returns 201 with a secret and scopes `jobs:read jobs:write jobs:trigger`
@@ -93,7 +93,8 @@
   - an unauthenticated authorize request redirects to GitHub
   - with an allowlisted GitHub user simulated through `oauth2Login()`, the full code + PKCE exchange returns a JWT with the expected `aud`, the scopes, `sub = github:<id>` and a refresh token
   - a GitHub user who isn't on the allowlist is refused and gets no code
-  - a refresh works after the application context restarts, because the key and clients are persisted
+  - (restart survival is checked by hand in 6.1 step 5 rather than by restarting a test context: the key file and the database are what persist)
+  - public-client refresh: rotates, the old token is spent, confidential and unknown clients can't refresh without a secret, and a code exchange still needs the PKCE verifier
 
 ## 6. End to end and docs
 
@@ -104,6 +105,7 @@
   4. Call search_jobs and set_job_status.
   5. Restart both servers and confirm Claude Code still works without logging in again.
   6. Repeat with Claude Desktop via `mcp-remote`.
+  7. Check whether JobHuntr's `/mcp` accepts a DPoP-bound token (`Authorization: DPoP …` plus a proof). The auth server issues them to clients that send a DPoP proof; neither tested client does. If `/mcp` doesn't, stop advertising DPoP instead.
 - [ ] 6.2 Manual run with auth off: today's setup works with no changes on the client side.
 - [ ] 6.3 `.env.example`: add `JOBHUNTR_MCP_AUTH`, `JOBHUNTR_AUTH_ISSUER`, `JOBHUNTR_GITHUB_CLIENT_ID`, `JOBHUNTR_GITHUB_CLIENT_SECRET`, `JOBHUNTR_ALLOWED_GITHUB_IDS`, with comments, plus how to register the GitHub OAuth app.
 - [ ] 6.4 README:
