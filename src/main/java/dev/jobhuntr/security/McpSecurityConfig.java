@@ -89,6 +89,9 @@ class McpSecurityConfig {
 					})
 					// Spring's default claims certificate-bound tokens, which this server doesn't use.
 					.tlsClientCertificateBoundAccessTokens(false)))
+			// Accept DPoP-bound tokens (Authorization: DPoP plus a proof), which the auth server issues to
+			// clients that send a DPoP proof. Off by default in Spring; without it /mcp answers 401.
+			.oauth2ResourceServer(resourceServer -> resourceServer.dPoP(Customizer.withDefaults()))
 			.csrf(AbstractHttpConfigurer::disable) // bearer tokens only, no cookies
 			.httpBasic(AbstractHttpConfigurer::disable)
 			.formLogin(AbstractHttpConfigurer::disable)

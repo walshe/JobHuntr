@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -61,6 +62,11 @@ final class FakeAuthorizationServer {
 		return sign(key, subject, issuer, audience, scope, expires);
 	}
 
+	/** A token bound to a DPoP key (RFC 9449): {@code cnf.jkt} is that key's thumbprint. */
+	String dpopToken(String issuer, String audience, String scope, Instant expires, String jkt) {
+		return sign(key, "github:1", issuer, audience, scope, expires, Map.of("cnf", Map.of("jkt", jkt)));
+	}
+
 	/** A token that looks right but is signed by a key the server never published. */
 	static String tokenFromUnknownKey(String issuer, String audience) {
 		return sign(newKey("other-key"), "github:1", issuer, audience, "jobs:read", Instant.now().plusSeconds(3600));
@@ -71,7 +77,14 @@ final class FakeAuthorizationServer {
 	}
 
 	private static String sign(RSAKey signingKey, String subject, String issuer, String audience, String scope, Instant expires) {
-		JWTClaimsSet claims = new JWTClaimsSet.Builder().issuer(issuer)
+		return sign(signingKey, subject, issuer, audience, scope, expires, Map.of());
+	}
+
+	private static String sign(RSAKey signingKey, String subject, String issuer, String audience, String scope,
+			Instant expires, Map<String, Object> extraClaims) {
+		JWTClaimsSet.Builder builder = new JWTClaimsSet.Builder();
+		extraClaims.forEach(builder::claim);
+		JWTClaimsSet claims = builder.issuer(issuer)
 			.subject(subject)
 			.audience(List.of(audience))
 			.claim("scope", scope)

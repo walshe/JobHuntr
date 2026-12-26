@@ -6,6 +6,15 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
 
+import com.nimbusds.jose.JOSEObjectType;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.ECDSASigner;
+import com.nimbusds.jose.jwk.Curve;
+import com.nimbusds.jose.jwk.ECKey;
+import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import dev.jobhuntr.TestcontainersConfiguration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -159,6 +168,63 @@ class McpAuthOnTest {
 		assertThat(response.statusCode()).isEqualTo(401);
 		assertThat(response.headers().firstValue("WWW-Authenticate")).hasValueSatisfying(
 				header -> assertThat(header).contains("error=\"invalid_token\"").contains("resource_metadata="));
+	}
+
+	/**
+	 * The auth server binds a token to a client's DPoP key when the client sends a DPoP proof (design D8).
+	 * No client we tested does, but if one did, /mcp must accept the token with a matching proof.
+	 */
+	@Test
+	void dpopBoundTokenWithMatchingProofIsAccepted() throws Exception {
+		ECKey dpopKey = new ECKeyGenerator(Curve.P_256).generate();
+		String token = AS.dpopToken(AS.issuer(), RESOURCE, "jobs:read", inAnHour(),
+				dpopKey.computeThumbprint().toString());
+
+		HttpResponse<String> response = http.send(HttpRequest.newBuilder(uri("/mcp"))
+			.header("Content-Type", "application/json")
+			.header("Accept", "application/json, text/event-stream")
+			.header("Authorization", "DPoP " + token)
+			.header("DPoP", dpopProof(dpopKey, uri("/mcp").toString(), token))
+			.POST(HttpRequest.BodyPublishers.ofString(INITIALIZE))
+			.build(), HttpResponse.BodyHandlers.ofString());
+
+		assertThat(response.statusCode()).as(response.headers().map() + " " + response.body()).isEqualTo(200);
+	}
+
+	/** Binding is the point of DPoP: without the key, a stolen DPoP token is useless. */
+	@Test
+	void dpopBoundTokenWithoutItsKeyIsRejected() throws Exception {
+		ECKey dpopKey = new ECKeyGenerator(Curve.P_256).generate();
+		ECKey otherKey = new ECKeyGenerator(Curve.P_256).generate();
+		String token = AS.dpopToken(AS.issuer(), RESOURCE, "jobs:read", inAnHour(),
+				dpopKey.computeThumbprint().toString());
+
+		assertThat(initialize(token).statusCode()).as("as a plain bearer token").isEqualTo(401);
+
+		HttpResponse<String> wrongKey = http.send(HttpRequest.newBuilder(uri("/mcp"))
+			.header("Content-Type", "application/json")
+			.header("Accept", "application/json, text/event-stream")
+			.header("Authorization", "DPoP " + token)
+			.header("DPoP", dpopProof(otherKey, uri("/mcp").toString(), token))
+			.POST(HttpRequest.BodyPublishers.ofString(INITIALIZE))
+			.build(), HttpResponse.BodyHandlers.ofString());
+		assertThat(wrongKey.statusCode()).as("with a proof from another key").isEqualTo(401);
+	}
+
+	private static String dpopProof(ECKey key, String url, String accessToken) throws Exception {
+		byte[] hash = java.security.MessageDigest.getInstance("SHA-256")
+			.digest(accessToken.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+		SignedJWT proof = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.ES256).type(new JOSEObjectType("dpop+jwt"))
+			.jwk(key.toPublicJWK())
+			.build(),
+				new JWTClaimsSet.Builder().jwtID(java.util.UUID.randomUUID().toString())
+					.claim("htm", "POST")
+					.claim("htu", url)
+					.claim("ath", java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(hash))
+					.issueTime(new java.util.Date())
+					.build());
+		proof.sign(new ECDSASigner(key));
+		return proof.serialize();
 	}
 
 	private HttpResponse<String> initialize(String token) throws Exception {

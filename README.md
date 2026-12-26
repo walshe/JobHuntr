@@ -213,8 +213,9 @@ resource, and searches fall back to neutral defaults.
 ./mvnw spring-boot:run
 ```
 
-The MCP endpoint is `http://127.0.0.1:8080/mcp` (streamable HTTP). It has **no authentication**, so
-it binds to loopback only. Don't expose it.
+The MCP endpoint is `http://127.0.0.1:8080/mcp` (streamable HTTP). By default it has **no
+authentication**, so it binds to loopback only. Don't expose it. To require a login, see
+[Optional: OAuth for MCP](#optional-oauth-for-mcp).
 
 On first start the local embedding model (all-MiniLM-L6-v2, about 90 MB) is downloaded to
 `~/.cache/jobhuntr` and checksum-verified.
@@ -274,6 +275,140 @@ oldest first. `npx` starts with `#!/usr/bin/env node`, so it can end up on an ol
 Restart Desktop after editing. In Desktop:
 - The prompt is under **+ → Plugins** (`triage_new`). It's attached as a file, so send it with a short message such as "go".
 - The fixed resources are under **+ → Plugins → Files**.
+
+## Optional: OAuth for MCP
+
+Off by default. With it on, `/mcp` answers `401` unless the client presents a token, and clients get
+one by logging you in with GitHub. It follows the
+[MCP authorization spec](https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization):
+Claude Code and `mcp-remote` find the auth server, register themselves and open the browser on
+their own. It is still loopback only; this is about doing auth properly, not about hosting.
+
+Two pieces:
+- **JobHuntr** checks tokens: signature, issuer, expiry, audience (`http://127.0.0.1:8080/mcp`), and
+  per tool the scope it needs. Each MCP session is tied to the user who started it.
+- **The auth server** in `auth-server/` (`127.0.0.1:9000`, Spring Authorization Server) registers
+  clients, logs you in through GitHub, asks you to approve scopes, and issues tokens. It keeps no
+  passwords. Only the numeric GitHub IDs you list may log in.
+
+### Setup
+
+1. Register a GitHub OAuth App and fill in `JOBHUNTR_GITHUB_CLIENT_ID`, `JOBHUNTR_GITHUB_CLIENT_SECRET`
+   and `JOBHUNTR_ALLOWED_GITHUB_IDS` in `.env`. The steps are in `.env.example`.
+2. Start the auth server, then JobHuntr with the switch on:
+
+   ```sh
+   ./mvnw -f auth-server/pom.xml spring-boot:run      # 127.0.0.1:9000, tables in schema authserver
+   JOBHUNTR_MCP_AUTH=true ./mvnw spring-boot:run      # or set JOBHUNTR_MCP_AUTH=true in .env
+   ```
+
+   JobHuntr logs `MCP authentication: OAuth (issuer http://127.0.0.1:9000)` at startup. Either can
+   start first; until the auth server is up, every MCP request gets `401`.
+3. Connect as usual (same URLs as above, which must use `127.0.0.1`, not `localhost`: tokens are
+   issued for that exact URL):
+   - **Claude Code:** `/mcp`, pick **jobhuntr**, then **Authenticate**.
+   - **Claude Desktop:** restart it; `mcp-remote` opens the browser by itself.
+4. In the browser: log in to GitHub (first time only), then the consent page. **Tick the scopes you
+   want.** New scopes start unticked, and only ticked ones are granted.
+
+### Scopes
+
+| Scope | Allows |
+|---|---|
+| `jobs:read` | `search_jobs`, `get_job`, `get_run`, the resources and the prompt |
+| `jobs:write` | `set_job_status` |
+| `jobs:trigger` | `refresh_sources` |
+
+A tool the token's scopes don't cover returns an error naming the missing scope. To add one later,
+**Re-authenticate** in `/mcp` (Desktop: delete `~/.mcp-auth`, which logs `mcp-remote` out of every
+server, and restart) and tick it; scopes you
+approved before are shown as already granted.
+
+Access tokens last an hour; clients refresh them without asking you, for up to 30 days of disuse.
+Both servers can restart without anyone logging in again: clients and tokens are in Postgres, and the
+signing key in `~/.cache/jobhuntr/auth-server/jwk.json`.
+
+### How it fits together
+
+| Actor | Role in OAuth terms | What it does here |
+|---|---|---|
+| You, in a browser | Resource owner | Log in with GitHub and approve the scopes |
+| Claude Code, or Claude Desktop via `mcp-remote` | Client | Finds the auth server, registers itself, gets tokens, calls `/mcp` |
+| JobHuntr `:8080` | Resource server | Serves `/mcp`; accepts only valid tokens issued for it, and checks scopes per tool |
+| auth-server `:9000` | Authorization server | Registers clients, runs the login, issues and refreshes tokens |
+| GitHub | Identity provider | Says who you are; the auth server checks your ID against the allowlist |
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as You (browser)
+    participant C as Claude Code / mcp-remote
+    participant J as JobHuntr :8080
+    participant A as auth-server :9000
+    participant G as GitHub
+
+    Note over C,A: 1. Discovery: the client finds out where to log in
+    C->>J: POST /mcp (no token)
+    J-->>C: 401 + WWW-Authenticate: Bearer resource_metadata=…
+    C->>J: GET /.well-known/oauth-protected-resource/mcp
+    J-->>C: authorization server = :9000, scopes = jobs:read, jobs:write, jobs:trigger
+    C->>A: GET /.well-known/oauth-authorization-server
+    A-->>C: endpoints, PKCE S256, supported grants
+
+    Note over C,A: 2. Registration (first time only)
+    C->>A: POST /oauth2/register (name, loopback redirect URI)
+    A-->>C: client_id (public client: no secret)
+
+    Note over U,G: 3. Login and consent, in your browser
+    C->>U: open /oauth2/authorize (PKCE challenge, resource = …/mcp, scopes)
+    U->>A: GET /oauth2/authorize
+    A->>U: redirect to GitHub
+    U->>G: log in, authorise the GitHub app
+    G-->>A: your GitHub ID (via a code the auth server exchanges with GitHub)
+    A->>A: ID on JOBHUNTR_ALLOWED_GITHUB_IDS? If not: refused
+    A->>U: consent page: tick the scopes
+    U->>A: approve
+    A->>U: redirect to the client's loopback URI with a one-time code
+    U->>C: the code reaches the client's local listener
+
+    Note over C,A: 4. Token
+    C->>A: POST /oauth2/token (code + PKCE verifier)
+    A-->>C: access token (JWT, 1 h, aud = …/mcp, sub = github:ID, scopes) + refresh token
+
+    Note over C,J: 5. Calling tools
+    C->>J: POST /mcp, Authorization: Bearer + access token
+    J->>A: GET JWKS (cached) to verify signatures
+    J->>J: signature, issuer, expiry, aud = this server? tool's scope granted?
+    J-->>C: tool result, or an error naming the missing scope
+
+    Note over C,A: 6. Refresh, about hourly, no browser
+    C->>A: POST /oauth2/token (grant_type=refresh_token)
+    A->>A: still on the allowlist? Then rotate: the old refresh token stops working
+    A-->>C: new access token + new refresh token
+```
+
+Steps 1–4 happen once per client; after that only steps 5 and 6 repeat. The client opens the browser
+again only if refreshing fails, for example when the auth server can't reach its database or the
+refresh token has gone unused for 30 days. A client may also bind its token to a key it holds
+(DPoP): it then sends `Authorization: DPoP <token>` plus a signed proof with each request, and
+JobHuntr accepts the token only together with that proof. Neither Claude Code nor `mcp-remote` does
+this today.
+
+### Troubleshooting
+
+- **401 on everything:** is the auth server running? Then check the client is using
+  `http://127.0.0.1:8080/mcp`. If it still fails, clear the client's stored login: `/mcp` →
+  **Clear authentication** (Claude Code), or delete `~/.mcp-auth` (`mcp-remote`).
+- **"This token lacks the … scope":** re-authenticate and tick that scope.
+- **GitHub login refused:** the auth server logs the refused ID. Add it to
+  `JOBHUNTR_ALLOWED_GITHUB_IDS` and restart the auth server.
+- **To cut someone off:** remove their ID and restart the auth server. Their client gets no further
+  tokens; the current one expires within the hour.
+- **The auth server won't start:** it names the missing setting. An empty signing key file is refused
+  too: delete it (every client then logs in again).
+
+The decisions behind this, and the client quirks found along the way, are in
+`openspec/changes/mcp-oauth/` (`design.md`, `spike-notes.md`).
 
 ## Using it
 

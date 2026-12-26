@@ -57,8 +57,11 @@ wrappers for these steps in `.claude/skills/` and `.claude/commands/opsx/`. Othe
 the same steps by hand or with the `openspec` CLI.
 
 **Current work in progress:** `mcp-oauth` (optional OAuth 2.1 for the MCP endpoint, with login
-delegated to GitHub and an allowlist of GitHub IDs). It is on branch `feat/mcp-oauth`. Resume from
-`openspec/changes/mcp-oauth/spike-notes.md` and `tasks.md` on that branch.
+delegated to GitHub and an allowlist of GitHub IDs). Task groups 1–5 are merged to `main`: the
+resource server in `security/` and the authorization server in `auth-server/`. Resume at group 6 (the
+end-to-end run and docs) in `openspec/changes/mcp-oauth/tasks.md`. The decisions, including those
+from code review, are in that change's `design.md`. `spike-notes.md` records what the clients
+actually do.
 
 ## Commands
 

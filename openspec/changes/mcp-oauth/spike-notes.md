@@ -79,6 +79,33 @@ done, and the findings are folded into design.md (D3, D8).
      "public clients only" rule has to change: issue a secret when asked, and still require PKCE.
    - Loopback redirect validation must accept `localhost` and `127.0.0.1`, any port, any path.
 
+## End-to-end run against the real servers (task 6.1, 2026-12-19)
+
+Both servers with auth on, real GitHub login, the allowlisted account.
+
+10. **Claude Code: the full flow works.** It asked for all three scopes. Login, consent, token, then
+    `search_jobs` (read) and `set_job_status` (write) worked. A new session reused the stored token
+    without another login. After both servers restarted it stayed logged in, because the signing key
+    and the database persisted, and it reconnected on its own.
+11. **Spring's built-in consent page leaves new scopes unticked.** Only ticked boxes are granted, so
+    the first token had `jobs:read jobs:write` and no `jobs:trigger`. `refresh_sources` was then refused
+    with our message ("This token lacks the jobs:trigger scope. Reconnect …"). After Re-authenticate,
+    the page showed read and write as already granted, offered only `jobs:trigger`, and the trigger
+    then worked. The page also names the client by its ID and the user as `github:<id>`, not by name.
+    A custom consent page could fix all three; deferred. The README must say to tick the scopes.
+12. **`mcp-remote` behaves differently against our server than against the sample.** Through Claude
+    Desktop it registered as a **public** client ("MCP CLI Proxy", no secret) and asked for exactly the
+    three job scopes, not `client_secret_post` with `openid email profile` (finding 8). It follows what
+    the metadata advertises, which the sample didn't. The registration filter (D8) stays as the safety
+    net. Search through Desktop worked.
+13. **DPoP-bound tokens were rejected by `/mcp`** (401, Bearer challenge only). Spring's resource
+    server supports DPoP, but it has to be switched on: `oauth2ResourceServer(rs -> rs.dPoP(...))`.
+    Now on, with tests: a bound token with a matching proof works; the same token as a plain bearer
+    token, or with another key's proof, gets 401. Neither tested client uses DPoP.
+14. **Not OAuth: an expired OpenRouter key looked like a feed problem.** Runs reported "failed" counts
+    with no error. The cause, "401: API key expired", was only in `raw_document.error`, filed as
+    "temporary, will retry", and never logged. A separate `fix/` change should surface it in `get_run`.
+
 ## Still to do
 
 - [x] Claude Code: run `claude mcp add --transport http oauth-spike http://localhost:8090/mcp`, then
