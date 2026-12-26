@@ -22,7 +22,9 @@ architecture diagrams and the eval.
   documents (bronze), then LLM-extract them into a normalised `job_posting` table (silver), and
   filter at query time. Raw documents are kept so extraction can be re-run when the prompt or model
   changes (content-hash cache, `extractor_version`).
-- **MCP:** streamable HTTP on `127.0.0.1:8080/mcp`, with no authentication, so it is loopback only.
+- **MCP:** streamable HTTP on `127.0.0.1:8080/mcp`, loopback only. No authentication by default;
+  optional OAuth 2.1 (`JOBHUNTR_MCP_AUTH=true`) with a separate authorization server in `auth-server/`
+  that delegates login to GitHub and allows only listed GitHub IDs.
   Claude Desktop connects through `mcp-remote`. Tools are grouped read / write / trigger so they can
   map onto OAuth scopes.
 - **Domain:** "remote" usually comes with eligibility limits (regions, timezones). Remote scope,
@@ -44,8 +46,10 @@ relevant spec before changing behaviour.**
 - `openspec/changes/archive/<date>-<name>/` holds finished changes. Their `design.md` files record
   *why* things are the way they are, including the options that were rejected. The MVP's design and
   the model-selection results ("spike 2") are in `archive/2026-12-14-remote-contract-search-mvp/`.
-  The others: `2026-12-14-get-run-live-progress`, `2026-12-17-rss-full-item-content` and
-  `2026-12-17-wwr-location-and-unknown-enums`. Code comments cite these as "design D<n>".
+  The others: `2026-12-14-get-run-live-progress`, `2026-12-17-rss-full-item-content`,
+  `2026-12-17-wwr-location-and-unknown-enums`, `2026-12-18-agents-md-context` and
+  `2026-12-26-mcp-oauth` (OAuth for `/mcp`; its `spike-notes.md` records what Claude Code and
+  `mcp-remote` actually do). Code comments cite these as "design D<n>".
 - `openspec/config.yaml` has the project context and the authoring rules:
   - Proposals always include a Non-goals / Deferred section.
   - MCP tool requirements state parameters, defaults and return shape.
@@ -56,12 +60,9 @@ Flow: propose → implement the tasks group by group, ticking checkboxes in `tas
 wrappers for these steps in `.claude/skills/` and `.claude/commands/opsx/`. Other tools can follow
 the same steps by hand or with the `openspec` CLI.
 
-**Current work in progress:** `mcp-oauth` (optional OAuth 2.1 for the MCP endpoint, with login
-delegated to GitHub and an allowlist of GitHub IDs). Task groups 1–5 are merged to `main`: the
-resource server in `security/` and the authorization server in `auth-server/`. Resume at group 6 (the
-end-to-end run and docs) in `openspec/changes/mcp-oauth/tasks.md`. The decisions, including those
-from code review, are in that change's `design.md`. `spike-notes.md` records what the clients
-actually do.
+**Current work in progress:** none merged yet. `mcp-oauth` is finished and archived. Next up is
+`application-pack` (a CV with a job-specific headline, a short cover note and a copy of the posting
+for each shortlisted job), proposed on branch `docs/application-pack-proposal`.
 
 ## Commands
 
@@ -82,7 +83,8 @@ cp .env.example .env           # then fill in OPENROUTER_API_KEY etc. (mise load
 ./mvnw test -Dtest=LiveIngestionCheck -Dlive=true [-Dlive.sources=jobserve]
 ```
 
-Optional OAuth authorization server for `/mcp` (mcp-oauth change, in progress): a separate Maven project
+Optional OAuth authorization server for `/mcp` (archived change `2026-12-26-mcp-oauth`; README section
+"Optional: OAuth for MCP"): a separate Maven project
 in `auth-server/` (package `dev.jobhuntr.authserver`), run with the root wrapper. It needs
 `JOBHUNTR_GITHUB_CLIENT_ID`, `JOBHUNTR_GITHUB_CLIENT_SECRET` and `JOBHUNTR_ALLOWED_GITHUB_IDS` in `.env`.
 
@@ -102,7 +104,7 @@ The toolchain is pinned in `mise.toml` (Java 21, Node for `mcp-remote`).
   start the app once with `JOBHUNTR_REEXTRACT=true` to requeue those with an outdated
   `extractor_version` (paid LLM calls).
 - `/mcp` has no authentication by default, so keep `server.address=127.0.0.1`. Spring Security is on
-  the classpath for the optional OAuth mode (`JOBHUNTR_MCP_AUTH`, in progress). In the default off
+  the classpath for the optional OAuth mode (`JOBHUNTR_MCP_AUTH`). In the default off
   mode, `security/McpSecurityConfig` permits every request; a new endpoint needs no security changes.
 - New job sources implement `ingestion/SourceConnector` (discover, then fetch). Connectors know
   nothing about storage or extraction; the ingestion run stores raw documents and skips unchanged

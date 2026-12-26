@@ -419,7 +419,7 @@ this today.
   within the hour.
 
 The decisions behind this, and the client quirks found along the way, are in
-`openspec/changes/mcp-oauth/` (`design.md`, `spike-notes.md`).
+`openspec/changes/archive/2026-12-26-mcp-oauth/` (`design.md`, `spike-notes.md`).
 
 ## Using it
 
