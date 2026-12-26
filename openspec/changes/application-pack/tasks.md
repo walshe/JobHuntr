@@ -4,11 +4,11 @@ Run locally on the user's real `.docx` files. Never commit them, their copies or
 findings in `spike-notes.md` without personal content.
 
 - [x] 1.1 Throwaway code: open each of the user's two `.docx` CVs with Apache POI, list where the headline paragraph sits (body, table, header, text box) and how many runs it has
-- [ ] 1.2 Replace the headline as D3 describes (first run keeps its formatting, other runs emptied) and open the result in Word or LibreOffice: is the layout unchanged?
-- [ ] 1.3 Convert the edited copy with `soffice --headless --convert-to pdf` and compare it side by side with the user's own PDF (fonts, spacing, page breaks, links)
-- [ ] 1.4 Try one Java-only converter (e.g. docx4j export) on the same file and compare
+- [x] 1.2 Replace the headline as D3 describes (first run keeps its formatting, other runs emptied) and open the result in Word or LibreOffice: is the layout unchanged?
+- [x] 1.3 Convert the edited copy with `soffice --headless --convert-to pdf` and compare it side by side with the user's own PDF (fonts, spacing, page breaks, links)
+- [x] 1.4 Try one Java-only converter (e.g. docx4j export) on the same file and compare
 - [x] 1.5 Prepare the profile snapshot outside JobHuntr: the online CV as Markdown, saved next to the CVs (done 2026-12-25; JobHuntr only reads it, design D7)
-- [ ] 1.6 Decide: text matching or placeholder for the headline; LibreOffice or Java for the PDF. Update design D3, D4 and the specs if the decisions change
+- [x] 1.6 Decide: text matching or placeholder for the headline; LibreOffice or Java for the PDF. Update design D3, D4 and the specs if the decisions change
 
 ## 2. Profile fields
 
@@ -20,16 +20,18 @@ findings in `spike-notes.md` without personal content.
 
 - [ ] 3.1 Add Apache POI; a test helper that generates a fictional `.docx` with a headline split across runs, a table and a header
 - [ ] 3.2 `HeadlineEditor`: copy, find, replace, keep formatting; fail with variant name and text when not found. Tests per the spec scenarios, including "no other content changes"
-- [ ] 3.3 `PdfRenderer` per the spike decision, with `JOBHUNTR_SOFFICE` and the PATH / app bundle lookup; a missing converter gives a warning, not a failure. Test the missing-converter path; skip the real conversion when no converter is installed
+- [ ] 3.3 `PdfRenderer` with LibreOffice headless (spike decision): `JOBHUNTR_SOFFICE` and the PATH / app bundle lookup, its own LibreOffice profile, one conversion at a time; a missing converter gives a warning, not a failure. Test the missing-converter path; skip the real conversion when no converter is installed
 - [ ] 3.4 `ProfileSnapshot`: read the file named by `cv_snapshot` on each build; warn and carry on from profile.yaml when it is unset or unreadable. Never writes it. Tests with a fictional snapshot
 - [ ] 3.5 `VariantChooser`: embeddings of description and headline against the posting embedding; requested variant wins; one variant always chosen. Test the agentic-vs-AI scenario with the real local embedder
 - [ ] 3.6 `PackFolder`: root from `JOBHUNTR_APPLICATIONS_DIR` with `~` expanded, folder naming and length limit, lookup by job id suffix, file names with the profile name, `job.md`, `pack.json`. Tests per the naming scenarios
+- [ ] 3.7 `LayoutCheck` (design D6b), reading the PDF with Apache PDFBox: from a rendered PDF, whether the headline is one line and the page count equals the unedited render's. Tests with fictional CVs, including a role that wraps
 
 ## 4. Drafting and the truthfulness check (design D6)
 
-- [ ] 4.1 Prompt `prompts/application-v1.st` and a `PackDrafter` returning `{headline, cover_note}` through the existing OpenRouter chat client
+- [ ] 4.1 Prompt `prompts/application-v1.st` and a `PackDrafter` returning `{role, cover_note}` (design D6a) through the existing OpenRouter chat client
 - [ ] 4.2 `TruthCheck`: canonical skills in the output must appear in the snapshot or profile; length limits. Retry once with the problems; then fall back to the original headline and no note. Tests with a stubbed model, including the Rust scenario
 - [ ] 4.3 Supplied notes: written as given, check reports warnings only
+- [ ] 4.4 Role length limit (no longer than the variant's original role) in the prompt and the check; on a failed layout check (3.7), redraft the role once, then keep the original headline
 
 ## 5. Wiring
 

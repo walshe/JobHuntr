@@ -65,11 +65,26 @@ The system SHALL copy the chosen variant's `.docx`, find the first paragraph (in
 - **THEN** the build SHALL fail with a message naming the variant and quoting the headline it looked for, and the user's original .docx SHALL be unchanged
 
 ### Requirement: PDF rendering
-The system SHALL render the edited `.docx` to PDF with a converter whose path is configurable (`JOBHUNTR_SOFFICE`, default found on the PATH or in the macOS LibreOffice app bundle). When no converter is available or conversion fails, the pack SHALL still be written with the `.docx`, and pack.json and the build result SHALL carry a warning saying how to install or configure the converter.
+The system SHALL render the edited `.docx` to PDF with LibreOffice headless, whose path is configurable (`JOBHUNTR_SOFFICE`, default found on the PATH or in the macOS LibreOffice app bundle), using a LibreOffice profile of its own so that a LibreOffice window the user has open is neither used nor changed, and SHALL run one conversion at a time. When no converter is available or conversion fails, the pack SHALL still be written with the `.docx`, and pack.json and the build result SHALL carry a warning saying how to install or configure the converter.
 
 #### Scenario: No converter
 - **WHEN** no converter is found
 - **THEN** the pack SHALL contain the .docx, the cover note and job.md, but no .pdf, and a warning naming JOBHUNTR_SOFFICE
+
+#### Scenario: LibreOffice already open
+- **WHEN** the user has a LibreOffice document open while a pack is built
+- **THEN** the conversion SHALL still produce the PDF and the user's open window and settings SHALL be unaffected
+
+### Requirement: Headline keeps the layout
+The drafted role SHALL be at most as long, in characters, as the variant's original role (the text before its first `|`, or the whole headline when it has none), so that the new headline is no longer than the original. When a PDF is rendered, the system SHALL also check that the new headline occupies a single line in the PDF and that the PDF has as many pages as the variant's unedited `.docx` rendered by the same converter. If either check fails, the system SHALL draft the role once more, naming the problem; if the retry also fails, the CV SHALL keep the variant's original headline and pack.json and the result SHALL say why. The comparison SHALL NOT use the user's own PDF, whose layout may come from another converter version.
+
+#### Scenario: Role that wraps the headline
+- **WHEN** the drafted role makes the headline wrap onto a second line in the rendered PDF, and the retry's role does too
+- **THEN** the pack's CV SHALL keep the original headline and the result SHALL say the drafted role did not fit on one line
+
+#### Scenario: Converter version changes the page count
+- **WHEN** the variant's unedited .docx renders to three pages on this machine although the user's own PDF has two, and the edited CV also renders to three pages
+- **THEN** the check SHALL pass, because the edited and unedited renders match
 
 ### Requirement: Profile snapshot
 The system SHALL read the candidate facts used for drafting from the Markdown file named by the profile's `cv_snapshot` path, on each build. The system SHALL NOT fetch, create or modify this file. When `cv_snapshot` is not set or the file cannot be read, builds SHALL proceed using profile.yaml alone and SHALL report a warning.

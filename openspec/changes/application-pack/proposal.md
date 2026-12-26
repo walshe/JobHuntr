@@ -63,8 +63,8 @@ moment a job is shortlisted.
 - **Code:** a new package `dev.jobhuntr.application` (pack builder, docx editing, PDF rendering,
   variant choice, drafting); `profile` (new fields); `mcp` (new tool, `set_job_status` hook); the job status
   service publishes an event when a job becomes SHORTLISTED.
-- **Dependencies:** Apache POI for `.docx` editing. PDF rendering needs a converter; the first spike
-  decides between LibreOffice headless (external program) and a Java library.
+- **Dependencies:** Apache POI for `.docx` editing; Apache PDFBox to check the rendered PDF's layout.
+  PDFs are rendered by LibreOffice headless, an external program (chosen by the spike over docx4j).
 - **LLM cost:** one call per pack for the headline and the note (well under a cent with the default
   model). No calls when no CV variants are configured.
 - **Files and privacy:** CVs, the profile snapshot and the packs are personal and stay outside the
