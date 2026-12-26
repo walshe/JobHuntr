@@ -298,6 +298,11 @@ Two implementation notes from building it:
   added in our customiser instead. Neither Claude Code nor `mcp-remote` uses DPoP. JobHuntr's `/mcp`
   rejected DPoP-bound tokens until DPoP was switched on in its resource server (task 6.1, spike
   finding 13); it now accepts them with a matching proof and refuses them without one.
+  Two gaps in Spring's DPoP support were closed after review: its DPoP challenge has no
+  `resource_metadata`, so a failed DPoP request now gets it added (as the Bearer challenge has), and
+  the protected resource metadata now lists `dpop_signing_alg_values_supported` (the RSA and EC
+  algorithms Spring's proof verifier accepts). Tests also show that the DPoP path applies the same
+  audience check, scope checks and session binding as Bearer.
 - An empty signing key file is refused with a message, not replaced: the key is linked into place
   complete, so an empty file means something else went wrong, and deleting it could race another start.
 - Spring's GitHub preset always asks GitHub for `read:user`. The registration is spelled out instead,

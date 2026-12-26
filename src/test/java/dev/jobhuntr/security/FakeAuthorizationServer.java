@@ -63,8 +63,8 @@ final class FakeAuthorizationServer {
 	}
 
 	/** A token bound to a DPoP key (RFC 9449): {@code cnf.jkt} is that key's thumbprint. */
-	String dpopToken(String issuer, String audience, String scope, Instant expires, String jkt) {
-		return sign(key, "github:1", issuer, audience, scope, expires, Map.of("cnf", Map.of("jkt", jkt)));
+	String dpopToken(String subject, String issuer, String audience, String scope, Instant expires, String jkt) {
+		return sign(key, subject, issuer, audience, scope, expires, Map.of("cnf", Map.of("jkt", jkt)));
 	}
 
 	/** A token that looks right but is signed by a key the server never published. */

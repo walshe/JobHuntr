@@ -90,6 +90,9 @@ class McpAuthOnTest {
 		assertThat(metadata.path("scopes_supported").values()).extracting(JsonNode::asString)
 			.containsExactly("jobs:read", "jobs:write", "jobs:trigger");
 		assertThat(metadata.path("tls_client_certificate_bound_access_tokens").asBoolean(false)).isFalse();
+		// /mcp accepts DPoP-bound tokens, so the metadata says which proof algorithms it verifies (RFC 9728).
+		assertThat(metadata.path("dpop_signing_alg_values_supported").values()).extracting(JsonNode::asString)
+			.contains("ES256", "RS256");
 	}
 
 	@Test
@@ -176,17 +179,10 @@ class McpAuthOnTest {
 	 */
 	@Test
 	void dpopBoundTokenWithMatchingProofIsAccepted() throws Exception {
-		ECKey dpopKey = new ECKeyGenerator(Curve.P_256).generate();
-		String token = AS.dpopToken(AS.issuer(), RESOURCE, "jobs:read", inAnHour(),
-				dpopKey.computeThumbprint().toString());
+		ECKey dpopKey = newDpopKey();
+		String token = dpopToken("github:1", RESOURCE, "jobs:read", inAnHour(), dpopKey);
 
-		HttpResponse<String> response = http.send(HttpRequest.newBuilder(uri("/mcp"))
-			.header("Content-Type", "application/json")
-			.header("Accept", "application/json, text/event-stream")
-			.header("Authorization", "DPoP " + token)
-			.header("DPoP", dpopProof(dpopKey, uri("/mcp").toString(), token))
-			.POST(HttpRequest.BodyPublishers.ofString(INITIALIZE))
-			.build(), HttpResponse.BodyHandlers.ofString());
+		HttpResponse<String> response = dpopPost(dpopKey, token, null, INITIALIZE);
 
 		assertThat(response.statusCode()).as(response.headers().map() + " " + response.body()).isEqualTo(200);
 	}
@@ -194,21 +190,92 @@ class McpAuthOnTest {
 	/** Binding is the point of DPoP: without the key, a stolen DPoP token is useless. */
 	@Test
 	void dpopBoundTokenWithoutItsKeyIsRejected() throws Exception {
-		ECKey dpopKey = new ECKeyGenerator(Curve.P_256).generate();
-		ECKey otherKey = new ECKeyGenerator(Curve.P_256).generate();
-		String token = AS.dpopToken(AS.issuer(), RESOURCE, "jobs:read", inAnHour(),
-				dpopKey.computeThumbprint().toString());
+		ECKey dpopKey = newDpopKey();
+		String token = dpopToken("github:1", RESOURCE, "jobs:read", inAnHour(), dpopKey);
 
 		assertThat(initialize(token).statusCode()).as("as a plain bearer token").isEqualTo(401);
+		assertThat(dpopPost(newDpopKey(), token, null, INITIALIZE).statusCode()).as("with a proof from another key")
+			.isEqualTo(401);
+	}
 
-		HttpResponse<String> wrongKey = http.send(HttpRequest.newBuilder(uri("/mcp"))
+	/** The DPoP path must apply the same token checks as the Bearer path, audience included. */
+	@Test
+	void dpopTokenForAnotherResourceIsRejected() throws Exception {
+		ECKey dpopKey = newDpopKey();
+		String token = dpopToken("github:1", "http://127.0.0.1:9999/mcp", "jobs:read", inAnHour(), dpopKey);
+
+		assertThat(dpopPost(dpopKey, token, null, INITIALIZE).statusCode()).isEqualTo(401);
+	}
+
+	/**
+	 * A failed DPoP request still gets a challenge that points at the protected resource metadata, so a
+	 * client following the MCP authorization spec can find the authorization server and log in again.
+	 */
+	@Test
+	void failedDpopRequestGetsChallengePointingAtMetadata() throws Exception {
+		ECKey dpopKey = newDpopKey();
+		String expired = dpopToken("github:1", RESOURCE, "jobs:read", Instant.now().minusSeconds(60), dpopKey);
+
+		HttpResponse<String> response = dpopPost(dpopKey, expired, null, INITIALIZE);
+
+		assertThat(response.statusCode()).isEqualTo(401);
+		assertThat(response.headers().allValues("WWW-Authenticate")).as(response.headers().map().toString())
+			.anySatisfy(header -> assertThat(header).startsWith("DPoP")
+				.contains("error=\"invalid_token\"")
+				.contains("resource_metadata=\"http://127.0.0.1:" + port
+						+ "/.well-known/oauth-protected-resource/mcp\""));
+	}
+
+	/** Scope checks and session binding read the authentication; DPoP must produce the same kind. */
+	@Test
+	void dpopReadTokenCannotWriteAndItsSessionIsBound() throws Exception {
+		ECKey dpopKey = newDpopKey();
+		String owner = dpopToken("github:1", RESOURCE, "jobs:read", inAnHour(), dpopKey);
+		HttpResponse<String> init = dpopPost(dpopKey, owner, null, INITIALIZE);
+		assertThat(init.statusCode()).isEqualTo(200);
+		String session = init.headers().firstValue("Mcp-Session-Id").orElseThrow();
+		assertThat(dpopPost(dpopKey, owner, session, INITIALIZED).statusCode()).isEqualTo(202);
+
+		HttpResponse<String> read = dpopPost(dpopKey, owner, session, TOOLS_LIST);
+		assertThat(read.statusCode()).isEqualTo(200);
+		assertThat(read.body()).contains("set_job_status");
+
+		HttpResponse<String> write = dpopPost(dpopKey, owner, session, SET_JOB_STATUS);
+		assertThat(write.statusCode()).isEqualTo(200);
+		assertThat(write.body()).contains("lacks the jobs:write scope");
+
+		ECKey otherKey = newDpopKey();
+		String other = dpopToken("github:2", RESOURCE, "jobs:read", inAnHour(), otherKey);
+		assertThat(dpopPost(otherKey, other, session, TOOLS_LIST).statusCode()).as("another subject on this session")
+			.isEqualTo(403);
+	}
+
+	static final String SET_JOB_STATUS = """
+			{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"set_job_status",\
+			"arguments":{"ids":["jp_000001"],"status":"DISMISSED"}}}""";
+
+	private static ECKey newDpopKey() throws Exception {
+		return new ECKeyGenerator(Curve.P_256).generate();
+	}
+
+	private static String dpopToken(String subject, String audience, String scope, Instant expires, ECKey key)
+			throws Exception {
+		return AS.dpopToken(subject, AS.issuer(), audience, scope, expires, key.computeThumbprint().toString());
+	}
+
+	/** A request with {@code Authorization: DPoP} and a fresh proof signed by {@code proofKey}. */
+	private HttpResponse<String> dpopPost(ECKey proofKey, String token, String session, String body)
+			throws Exception {
+		HttpRequest.Builder request = HttpRequest.newBuilder(uri("/mcp"))
 			.header("Content-Type", "application/json")
 			.header("Accept", "application/json, text/event-stream")
 			.header("Authorization", "DPoP " + token)
-			.header("DPoP", dpopProof(otherKey, uri("/mcp").toString(), token))
-			.POST(HttpRequest.BodyPublishers.ofString(INITIALIZE))
-			.build(), HttpResponse.BodyHandlers.ofString());
-		assertThat(wrongKey.statusCode()).as("with a proof from another key").isEqualTo(401);
+			.header("DPoP", dpopProof(proofKey, uri("/mcp").toString(), token))
+			.POST(HttpRequest.BodyPublishers.ofString(body));
+		if (session != null) {
+			request.header("Mcp-Session-Id", session);
+		}
+		return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
 	}
 
 	private static String dpopProof(ECKey key, String url, String accessToken) throws Exception {
