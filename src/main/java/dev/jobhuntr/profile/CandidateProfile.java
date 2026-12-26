@@ -4,6 +4,7 @@ import java.util.List;
 
 import dev.jobhuntr.domain.Engagement;
 import dev.jobhuntr.domain.WorkMode;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 /**
  * The user's profile (candidate-profile spec), read from YAML with snake_case keys. Fields that supply
@@ -15,7 +16,8 @@ import dev.jobhuntr.domain.WorkMode;
  */
 public record CandidateProfile(String homeCountry, String timezone, Integer minRateUsdDay,
 		List<Engagement> engagements, List<WorkMode> workModes, List<String> coreSkills, List<String> avoid,
-		String notes, String name, String cvSnapshot, CvVariants cvVariants) {
+		String notes, @JsonDeserialize(using = LenientText.class) String name,
+		@JsonDeserialize(using = LenientText.class) String cvSnapshot, CvVariants cvVariants) {
 
 	public CandidateProfile {
 		homeCountry = homeCountry == null ? null : homeCountry.trim().toUpperCase(java.util.Locale.ROOT);
@@ -28,9 +30,9 @@ public record CandidateProfile(String homeCountry, String timezone, Integer minR
 		cvVariants = cvVariants == null ? CvVariants.NONE : cvVariants;
 	}
 
-	/** Whether application packs are configured: at least one CV variant. */
+	/** Whether application packs are on: at least one CV variant with both a docx and a headline. */
 	public boolean packsEnabled() {
-		return !cvVariants.isEmpty();
+		return cvVariants.entries().stream().anyMatch(v -> v.docx() != null && v.headline() != null);
 	}
 
 }

@@ -175,6 +175,39 @@ class PackSettingsTest {
 	}
 
 	@Test
+	void wronglyShapedNameOrSnapshotIsAWarningNotAProfileError() throws IOException {
+		ProfileState s = load("""
+				min_rate_usd_day: 600
+				name: {first: Alex}
+				cv_snapshot: [cv/a.md]
+				""");
+
+		assertThat(s.ok()).isTrue();
+		assertThat(s.profile().minRateUsdDay()).isEqualTo(600);
+		assertThat(s.profile().name()).isNull();
+		assertThat(s.profile().cvSnapshot()).isNull();
+		assertThat(PackSettings.problems(s))
+			.anySatisfy(p -> assertThat(p).contains("name must be text").contains("a mapping"))
+			.anySatisfy(p -> assertThat(p).contains("cv_snapshot must be text").contains("a list"));
+	}
+
+	/** A variant needs a docx and a headline to be usable; packs are on only when one is. */
+	@Test
+	void variantsWithNothingUsableLeavePacksOff() throws IOException {
+		ProfileState empty = load("cv_variants: [{}]\n");
+		assertThat(empty.profile().packsEnabled()).isFalse();
+		assertThat(empty.profile().cvVariants().entries()).isEmpty();
+		assertThat(PackSettings.problems(empty)).anySatisfy(p -> assertThat(p).contains("entry 1").contains("ignored"));
+
+		ProfileState misspelt = load("cv_variants: [{nme: a, dox: a.docx}]\n");
+		assertThat(misspelt.profile().packsEnabled()).isFalse();
+		assertThat(PackSettings.problems(misspelt)).anySatisfy(p -> assertThat(p).contains("unknown field 'nme'"));
+
+		ProfileState noDocx = load("cv_variants: [{name: a, headline: H, description: d}]\n");
+		assertThat(noDocx.profile().packsEnabled()).as("a variant without a docx can't be used").isFalse();
+	}
+
+	@Test
 	void emptyVariantsMeanPacksOff() throws IOException {
 		assertThat(load("cv_variants:\n").profile().packsEnabled()).isFalse();
 		assertThat(load("cv_variants: []\n").profile().packsEnabled()).isFalse();

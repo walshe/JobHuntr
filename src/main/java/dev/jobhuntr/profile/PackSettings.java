@@ -60,6 +60,13 @@ public final class PackSettings {
 		}
 	}
 
+	/** All problems with a loaded profile's pack settings, including values ignored for their shape. */
+	public static List<String> problems(ProfileState state) {
+		List<String> problems = new ArrayList<>(state.packIssues());
+		problems.addAll(problems(state.profile(), state.path()));
+		return problems;
+	}
+
 	/** Problems with the pack settings, as sentences for {@code profile://me}; empty when all is well. */
 	public static List<String> problems(CandidateProfile profile, Path profileFile) {
 		List<String> problems = new ArrayList<>();

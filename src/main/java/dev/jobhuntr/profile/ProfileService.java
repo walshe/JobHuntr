@@ -97,7 +97,25 @@ public class ProfileService {
 		if (!problems.isEmpty()) {
 			return failed("Profile is invalid: " + String.join("; ", problems), text);
 		}
-		return new ProfileState(p, null, path, text, Instant.now());
+		return new ProfileState(p, null, path, text, Instant.now(), packFieldIssues(text));
+	}
+
+	/** {@code name} and {@code cv_snapshot} that weren't text, and so were ignored (design D9). */
+	private static List<String> packFieldIssues(String text) {
+		List<String> issues = new ArrayList<>();
+		try {
+			tools.jackson.databind.JsonNode tree = YAML.readTree(text);
+			for (String field : List.of("name", "cv_snapshot")) {
+				tools.jackson.databind.JsonNode value = tree == null ? null : tree.get(field);
+				if (value != null && !value.isValueNode() && !value.isNull()) {
+					issues.add(field + " must be text; it was " + CvVariants.describe(value) + ", so it is ignored.");
+				}
+			}
+		}
+		catch (JacksonException e) {
+			// Already parsed once successfully; nothing more to report.
+		}
+		return issues;
 	}
 
 	static List<String> validate(CandidateProfile p) {

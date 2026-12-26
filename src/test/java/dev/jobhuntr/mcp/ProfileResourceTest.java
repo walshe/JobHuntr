@@ -65,6 +65,18 @@ class ProfileResourceTest {
 			.contains("cv_variants must be a list");
 	}
 
+	@Test
+	void profileResourceSaysPacksAreOffWhenNoVariantIsUsable() throws IOException {
+		String md = JobhuntrResources.profileMarkdown(load("""
+				cv_variants:
+				  - {name: a, headline: H, description: d}
+				"""));
+
+		assertThat(md).contains("Off: no CV variant has both a `docx` and a `headline`")
+			.contains("CV variant `a`:** (no docx)")
+			.contains("'a' has no docx path");
+	}
+
 	private ProfileState load(String yaml) throws IOException {
 		Path f = dir.resolve("profile.yaml");
 		Files.writeString(f, yaml);

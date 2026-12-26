@@ -69,8 +69,13 @@ public record CvVariants(List<CvVariant> entries, List<String> issues) {
 							+ describe(field.getValue()) + ", so it is ignored.");
 				}
 			}
-			entries.add(new CvVariant(name, text(item.get("docx")), text(item.get("headline")),
-					text(item.get("description"))));
+			CvVariant variant = new CvVariant(name, text(item.get("docx")), text(item.get("headline")),
+					text(item.get("description")));
+			if (variant.name() == null && variant.docx() == null && variant.headline() == null) {
+				issues.add(label + " has none of name, docx or headline, so it is ignored.");
+				continue;
+			}
+			entries.add(variant);
 		}
 		return new CvVariants(entries, issues);
 	}
@@ -79,7 +84,7 @@ public record CvVariants(List<CvVariant> entries, List<String> issues) {
 		return node != null && node.isValueNode() ? node.asString() : null;
 	}
 
-	private static String describe(JsonNode node) {
+	static String describe(JsonNode node) {
 		if (node.isArray()) {
 			return "a list";
 		}

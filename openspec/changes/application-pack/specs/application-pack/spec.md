@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Pack on shortlisting
-When `set_job_status` moves a job to SHORTLISTED from another status, the system SHALL queue an application pack build for that job after the status change is stored, and SHALL build queued packs in the background, one at a time. A queued build SHALL be skipped when a pack folder for the job already exists. Building a pack SHALL NOT delay, fail or roll back the status change. When no CV variant is configured, no pack SHALL be queued.
+When `set_job_status` moves a job to SHORTLISTED from another status, the system SHALL queue an application pack build for that job after the status change is stored, and SHALL build queued packs in the background, one at a time. A queued build SHALL be skipped when a pack folder for the job already exists. Building a pack SHALL NOT delay, fail or roll back the status change. When no usable CV variant (one with both a docx and a headline) is configured, no pack SHALL be queued.
 
 #### Scenario: Shortlisted job gets a pack
 - **WHEN** a NEW job is set to SHORTLISTED and one CV variant is configured

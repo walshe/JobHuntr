@@ -85,13 +85,9 @@ public class JobhuntrResources {
 		CandidateProfile p = s.profile();
 		md.append("\n## Application packs\n\n");
 		if (!p.packsEnabled()) {
-			md.append("Off: add `cv_variants` to the profile to prepare a CV and cover note when a job is "
-					+ "shortlisted.\n");
-			if (!p.cvVariants().issues().isEmpty()) {
-				md.append("\n**Problems** (they affect packs only; search defaults still apply):\n\n");
-				p.cvVariants().issues().forEach(issue -> md.append("- ").append(issue).append('\n'));
-			}
-			return;
+			md.append(p.cvVariants().isEmpty()
+					? "Off: add `cv_variants` to the profile to prepare a CV and cover note when a job is shortlisted.\n"
+					: "Off: no CV variant has both a `docx` and a `headline`.\n");
 		}
 		if (p.cvSnapshot() != null) {
 			md.append("- **Profile snapshot:** ").append(shown(p.cvSnapshot(), s)).append('\n');
@@ -104,7 +100,7 @@ public class JobhuntrResources {
 			}
 			md.append('\n');
 		}
-		List<String> problems = PackSettings.problems(p, s.path());
+		List<String> problems = PackSettings.problems(s);
 		if (!problems.isEmpty()) {
 			md.append("\n**Problems** (they affect packs only; search defaults still apply):\n\n");
 			problems.forEach(problem -> md.append("- ").append(problem).append('\n'));
