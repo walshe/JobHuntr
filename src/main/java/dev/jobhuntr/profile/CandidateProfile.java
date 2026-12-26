@@ -8,10 +8,14 @@ import dev.jobhuntr.domain.WorkMode;
 /**
  * The user's profile (candidate-profile spec), read from YAML with snake_case keys. Fields that supply
  * search defaults are nullable: null means "no default". work_modes defaults to [REMOTE].
+ *
+ * <p>
+ * {@code name}, {@code cv_snapshot} and {@code cv_variants} are optional and only used for application
+ * packs (application-pack change); without {@code cv_variants}, packs are off.
  */
 public record CandidateProfile(String homeCountry, String timezone, Integer minRateUsdDay,
 		List<Engagement> engagements, List<WorkMode> workModes, List<String> coreSkills, List<String> avoid,
-		String notes) {
+		String notes, String name, String cvSnapshot, List<CvVariant> cvVariants) {
 
 	public CandidateProfile {
 		homeCountry = homeCountry == null ? null : homeCountry.trim().toUpperCase(java.util.Locale.ROOT);
@@ -19,6 +23,14 @@ public record CandidateProfile(String homeCountry, String timezone, Integer minR
 		workModes = (workModes == null || workModes.isEmpty()) ? List.of(WorkMode.REMOTE) : List.copyOf(workModes);
 		coreSkills = coreSkills == null ? List.of() : List.copyOf(coreSkills);
 		avoid = avoid == null ? List.of() : List.copyOf(avoid);
+		name = name == null || name.isBlank() ? null : name.strip();
+		cvSnapshot = cvSnapshot == null || cvSnapshot.isBlank() ? null : cvSnapshot.strip();
+		cvVariants = cvVariants == null ? List.of() : cvVariants.stream().filter(java.util.Objects::nonNull).toList();
+	}
+
+	/** Whether application packs are configured: at least one CV variant. */
+	public boolean packsEnabled() {
+		return !cvVariants.isEmpty();
 	}
 
 }

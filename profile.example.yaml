@@ -29,3 +29,28 @@ avoid:
 notes: >
   Senior backend engineer. Prefer 3-12 month contracts with async-friendly teams;
   happy with some overlap with US East.
+
+# --- Application packs (optional) ---
+# When a job is shortlisted, JobHuntr can prepare a folder with your CV (only the role in its
+# headline changed to suit the job, as .docx and PDF), a short cover note and a copy of the posting.
+# Off unless cv_variants is set. Paths: "~" is your home folder; relative paths are relative to this
+# file's folder. Keep CVs and the snapshot outside the repo.
+
+# Your name, used in the CV file names ("<name> CV - <job title>.pdf").
+#name: Alex Example
+
+# A Markdown file of facts about you (e.g. a copy of your online CV). Cover notes and headlines may
+# only state what it or this profile says. JobHuntr only reads it.
+#cv_snapshot: ~/Documents/cv/cv-snapshot.md
+
+# Your CVs. headline must match the headline in the .docx exactly; description says which roles the
+# CV suits, and is used to pick the CV for each job.
+#cv_variants:
+#  - name: backend
+#    docx: ~/Documents/cv/Alex_Example_Backend.docx
+#    headline: "Software Engineer  |  Payments Systems, Go, Postgres"
+#    description: Backend and platform engineering roles
+#  - name: ai
+#    docx: ~/Documents/cv/Alex_Example_AI.docx
+#    headline: "AI Engineer  |  LLM Applications, Python, RAG"
+#    description: AI, LLM and agentic systems roles

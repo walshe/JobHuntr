@@ -1,0 +1,182 @@
+package dev.jobhuntr.profile;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The application-pack fields of the profile (candidate-profile spec, "CV variants declared" and "CV
+ * variant file missing"): parsing, path resolution, and problems reported as warnings that leave the
+ * search defaults in place. All names and files are fictional.
+ */
+class PackSettingsTest {
+
+	@TempDir
+	Path dir;
+
+	@Test
+	void variantsAndPackFieldsParse() throws IOException {
+		Files.createDirectories(dir.resolve("cv"));
+		Files.writeString(dir.resolve("cv/backend.docx"), "x");
+		Files.writeString(dir.resolve("cv/ai.docx"), "x");
+		Files.writeString(dir.resolve("cv/snapshot.md"), "# Alex Example");
+		ProfileState s = load("""
+				home_country: IE
+				name: Alex Example
+				cv_snapshot: cv/snapshot.md
+				cv_variants:
+				  - name: backend
+				    docx: cv/backend.docx
+				    headline: "Software Engineer  |  Payments Systems, Go, Postgres"
+				    description: Backend and platform roles
+				  - name: ai
+				    docx: cv/ai.docx
+				    headline: AI Engineer
+				    description: AI and agentic systems roles
+				""");
+
+		assertThat(s.error()).isNull();
+		CandidateProfile p = s.profile();
+		assertThat(p.name()).isEqualTo("Alex Example");
+		assertThat(p.packsEnabled()).isTrue();
+		assertThat(p.cvVariants()).extracting(CvVariant::name).containsExactly("backend", "ai");
+		assertThat(p.cvVariants().get(0).headline()).isEqualTo("Software Engineer  |  Payments Systems, Go, Postgres");
+		assertThat(PackSettings.resolve(p.cvSnapshot(), s.path())).isEqualTo(dir.resolve("cv/snapshot.md"));
+		assertThat(PackSettings.problems(p, s.path())).isEmpty();
+	}
+
+	@Test
+	void profileWithoutPackFieldsIsUnchanged() throws IOException {
+		CandidateProfile p = load("home_country: IE\nmin_rate_usd_day: 500\n").profile();
+
+		assertThat(p.packsEnabled()).isFalse();
+		assertThat(p.cvVariants()).isEmpty();
+		assertThat(p.name()).isNull();
+		assertThat(p.cvSnapshot()).isNull();
+		assertThat(PackSettings.problems(p, dir.resolve("profile.yaml"))).isEmpty();
+	}
+
+	@Test
+	void missingCvFileIsAWarningAndTheProfileStillLoads() throws IOException {
+		ProfileState s = load("""
+				min_rate_usd_day: 600
+				cv_variants:
+				  - name: backend
+				    docx: cv/missing.docx
+				    headline: Software Engineer
+				    description: Backend roles
+				""");
+
+		assertThat(s.ok()).isTrue();
+		assertThat(s.profile().minRateUsdDay()).isEqualTo(600);
+		assertThat(PackSettings.problems(s.profile(), s.path()))
+			.anySatisfy(problem -> assertThat(problem).contains("'backend'")
+				.contains("not found")
+				.contains(dir.resolve("cv/missing.docx").toString()));
+	}
+
+	@Test
+	void fileThatAppearsLaterIsPickedUpWithoutEditingTheProfile() throws IOException {
+		ProfileService svc = new ProfileService(write("""
+				cv_variants:
+				  - {name: backend, docx: backend.docx, headline: Engineer, description: Backend roles}
+				"""));
+		assertThat(PackSettings.problems(svc.current().profile(), svc.current().path()))
+			.anySatisfy(p -> assertThat(p).contains("docx file not found"));
+
+		Files.writeString(dir.resolve("backend.docx"), "x");
+
+		assertThat(PackSettings.problems(svc.current().profile(), svc.current().path()))
+			.noneSatisfy(p -> assertThat(p).contains("docx file not found"));
+	}
+
+	@Test
+	void eachVariantProblemIsNamed() throws IOException {
+		ProfileState s = load("""
+				cv_snapshot: nowhere.md
+				cv_variants:
+				  - {docx: a.docx, headline: Engineer, description: x}
+				  - {name: dup, docx: cv.pdf, headline: Engineer, description: x}
+				  - {name: DUP, headline: Engineer, description: x}
+				  - {name: bare, docx: b.docx}
+				""");
+
+		assertThat(s.ok()).isTrue();
+		assertThat(PackSettings.problems(s.profile(), s.path())).satisfiesExactlyInAnyOrder(
+				p -> assertThat(p).contains("cv_snapshot file not found").contains("nowhere.md"),
+				p -> assertThat(p).contains("entry 1").contains("no name"),
+				p -> assertThat(p).contains("entry 1").contains("docx file not found"),
+				p -> assertThat(p).contains("'dup'").contains("must be a .docx"),
+				p -> assertThat(p).contains("'DUP'").contains("more than once"),
+				p -> assertThat(p).contains("'DUP'").contains("no docx path"),
+				p -> assertThat(p).contains("'bare'").contains("no headline"),
+				p -> assertThat(p).contains("'bare'").contains("docx file not found"),
+				p -> assertThat(p).contains("'bare'").contains("no description"));
+	}
+
+	@Test
+	void variantsWithoutSnapshotAreToldFactsComeFromTheProfileOnly() throws IOException {
+		Files.writeString(dir.resolve("a.docx"), "x");
+		ProfileState s = load("""
+				cv_variants:
+				  - {name: a, docx: a.docx, headline: Engineer, description: x}
+				""");
+
+		assertThat(PackSettings.problems(s.profile(), s.path())).singleElement()
+			.satisfies(p -> assertThat(p).contains("cv_snapshot is not set"));
+	}
+
+	@Test
+	void misspeltVariantFieldIsNamed() throws IOException {
+		ProfileState s = load("""
+				cv_variants:
+				  - {name: a, docx: a.docx, headlin: Engineer}
+				""");
+
+		assertThat(s.ok()).isFalse();
+		assertThat(s.error()).contains("unknown field 'headlin'").contains("headline");
+	}
+
+	/** The commented-out example in profile.example.yaml, uncommented, must be a valid profile. */
+	@Test
+	void exampleCvSettingsParseWhenUncommented() throws IOException {
+		String example = Files.readString(Path.of("profile.example.yaml"))
+			.replaceAll("(?m)^#(name|cv_snapshot|cv_variants|  )", "$1");
+		ProfileState s = load(example);
+
+		assertThat(s.error()).isNull();
+		assertThat(s.profile().name()).isEqualTo("Alex Example");
+		assertThat(s.profile().cvVariants()).extracting(CvVariant::name).containsExactly("backend", "ai");
+		assertThat(s.profile().cvVariants()).allSatisfy(v -> assertThat(v.headline()).isNotNull());
+	}
+
+	@Test
+	void pathsResolveHomeRelativeAndAbsolute() {
+		Path profile = dir.resolve("profile.yaml");
+		String home = System.getProperty("user.home");
+
+		assertThat(PackSettings.resolve("~/cv/a.docx", profile)).isEqualTo(Path.of(home, "cv/a.docx"));
+		assertThat(PackSettings.resolve("~", profile)).isEqualTo(Path.of(home));
+		assertThat(PackSettings.resolve("cv/a.docx", profile)).isEqualTo(dir.resolve("cv/a.docx"));
+		assertThat(PackSettings.resolve("../a.docx", profile)).isEqualTo(dir.getParent().resolve("a.docx"));
+		assertThat(PackSettings.resolve("/abs/a.docx", profile)).isEqualTo(Path.of("/abs/a.docx"));
+		assertThat(PackSettings.resolve("~other/a.docx", profile)).as("only ~ and ~/ mean home")
+			.isEqualTo(dir.resolve("~other/a.docx"));
+	}
+
+	private ProfileState load(String yaml) throws IOException {
+		return new ProfileService(write(yaml)).current();
+	}
+
+	private Path write(String yaml) throws IOException {
+		Path f = dir.resolve("profile.yaml");
+		Files.writeString(f, yaml);
+		return f;
+	}
+
+}

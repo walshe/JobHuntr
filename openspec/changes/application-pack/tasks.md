@@ -12,9 +12,9 @@ findings in `spike-notes.md` without personal content.
 
 ## 2. Profile fields
 
-- [ ] 2.1 Add `name`, `cv_snapshot` and `cv_variants` to `CandidateProfile`, with `~` expansion for docx paths
-- [ ] 2.2 Report CV variants, and missing docx files, in the `profile://me` resource
-- [ ] 2.3 Tests: variants parse, missing file reported, profile without the new fields unchanged
+- [x] 2.1 Add `name`, `cv_snapshot` and `cv_variants` to `CandidateProfile`, with `~` expansion for docx paths
+- [x] 2.2 Report CV variants, and missing docx files, in the `profile://me` resource
+- [x] 2.3 Tests: variants parse, missing file reported, profile without the new fields unchanged
 
 ## 3. Pack building blocks
 

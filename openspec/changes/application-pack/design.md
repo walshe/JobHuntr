@@ -187,7 +187,10 @@ added to the folder.
 
 ### D9. Configuration split
 Personal details (name, snapshot path, CV variants) go in `profile.yaml`, which is already personal,
-gitignored and reloaded on change. Machine settings (applications folder, `soffice` path, on/off
+gitignored and reloaded on change. Paths there expand `~` and are otherwise relative to the profile's
+folder. Problems with these fields (a missing CV, a duplicate name) are warnings shown in
+`profile://me`, not profile errors: a typo in CV settings must not switch off the search defaults.
+Files are checked whenever the resource is read, so a CV that appears later needs no profile edit. Machine settings (applications folder, `soffice` path, on/off
 switch) go in environment variables, like the rest of JobHuntr's settings. Packs are off unless at
 least one CV variant is configured.
 
