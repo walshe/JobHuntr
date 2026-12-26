@@ -405,7 +405,18 @@ this today.
 - **To cut someone off:** remove their ID and restart the auth server. Their client gets no further
   tokens; the current one expires within the hour.
 - **The auth server won't start:** it names the missing setting. An empty signing key file is refused
-  too: delete it (every client then logs in again).
+  too: delete it and a new key is made. That doesn't log anyone out: access tokens signed with the old
+  key stop working, and clients get new ones with their refresh tokens.
+- **To revoke every login at once** (say a token may have leaked): changing the signing key isn't
+  enough, since refresh tokens are stored in Postgres rather than signed. Delete the stored
+  authorizations instead:
+
+  ```sh
+  docker exec jobhuntr-postgres psql -U jobhuntr -d jobhuntr -c 'delete from authserver.oauth2_authorization'
+  ```
+
+  Every client must then log in again. Access tokens already issued still work until they expire,
+  within the hour.
 
 The decisions behind this, and the client quirks found along the way, are in
 `openspec/changes/mcp-oauth/` (`design.md`, `spike-notes.md`).
