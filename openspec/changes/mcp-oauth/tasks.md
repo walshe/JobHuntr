@@ -98,7 +98,7 @@
 
 ## 6. End to end and docs
 
-- [ ] 6.1 Manual run with auth on. Steps:
+- [x] 6.1 Manual run with auth on. Steps:
   1. Start auth-server.
   2. Start JobHuntr with `JOBHUNTR_MCP_AUTH=true`.
   3. Connect Claude Code and log in with GitHub in the browser. Also check that a second GitHub account that isn't on the allowlist is refused.
@@ -106,12 +106,16 @@
   5. Restart both servers and confirm Claude Code still works without logging in again.
   6. Repeat with Claude Desktop via `mcp-remote`.
   7. Check whether JobHuntr's `/mcp` accepts a DPoP-bound token (`Authorization: DPoP …` plus a proof). The auth server issues them to clients that send a DPoP proof; neither tested client does. If `/mcp` doesn't, stop advertising DPoP instead.
-- [ ] 6.2 Manual run with auth off: today's setup works with no changes on the client side.
-- [ ] 6.3 `.env.example`: add `JOBHUNTR_MCP_AUTH`, `JOBHUNTR_AUTH_ISSUER`, `JOBHUNTR_GITHUB_CLIENT_ID`, `JOBHUNTR_GITHUB_CLIENT_SECRET`, `JOBHUNTR_ALLOWED_GITHUB_IDS`, with comments, plus how to register the GitHub OAuth app.
-- [ ] 6.4 README:
+  - Done 2026-12-19: steps 1, 2, 4, 5, 6 and 7 (spike notes 10–13; step 7 needed DPoP switched on in `McpSecurityConfig`). Step 3 not done by hand (no second GitHub account); the refusal is covered by `AllowlistedGitHubUserServiceTest` and `AuthorizationFlowTest.accountTakenOffTheAllowlistGetsNoToken`.
+  - Refresh done 2026-12-23: the auth server logged a `refresh_token` grant for Claude Code (all three scopes) with no login in between. The refresh token had been issued on 2026-12-19 and survived both servers restarting and Postgres going down and coming back.
+- [x] 6.2 Manual run with auth off: today's setup works with no changes on the client side.
+  - Done 2026-12-26: JobHuntr restarted without `JOBHUNTR_MCP_AUTH` logged "MCP authentication: off", the protected resource metadata returned 404, and Claude Code reconnected and searched with no login.
+- [x] 6.3 `.env.example`: add `JOBHUNTR_MCP_AUTH`, `JOBHUNTR_AUTH_ISSUER`, `JOBHUNTR_GITHUB_CLIENT_ID`, `JOBHUNTR_GITHUB_CLIENT_SECRET`, `JOBHUNTR_ALLOWED_GITHUB_IDS`, with comments, plus how to register the GitHub OAuth app.
+- [x] 6.4 README:
   - an "Optional: OAuth for MCP" section with the switch, start order and client notes
   - the discovery and login sequence diagram
   - a troubleshooting tip: 401 everywhere means auth-server isn't running, or the client has stale tokens
   - an update to the Tech stack table
   - an update to the "no authentication" note in the MCP section
-- [ ] 6.5 `openspec validate mcp-oauth`, then the full test suite for both projects.
+- [x] 6.5 `openspec validate mcp-oauth`, then the full test suite for both projects.
+  - Done 2026-12-26: valid; auth-server 49 tests pass; JobHuntr 188 pass, 1 skipped (the first run after a Docker restart failed to start its test database; the rerun was clean).

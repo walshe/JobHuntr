@@ -38,6 +38,13 @@ class McpSecurityConfig {
 	/** The scopes tools are grouped into (design D4), advertised in the resource metadata. */
 	static final List<String> SCOPES = Arrays.stream(ToolGroup.Group.values()).map(ToolGroup.Group::scope).toList();
 
+	/**
+	 * The DPoP proof algorithms Spring's verifier accepts (RSA and EC keys; the same list its DPoP
+	 * challenge sends as {@code algs}), advertised in the resource metadata.
+	 */
+	static final List<String> DPOP_ALGORITHMS = List.of("RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256",
+			"ES384", "ES512");
+
 	private final McpAuthProperties properties;
 
 	McpSecurityConfig(McpAuthProperties properties) {
@@ -88,7 +95,15 @@ class McpSecurityConfig {
 						scopes.addAll(SCOPES);
 					})
 					// Spring's default claims certificate-bound tokens, which this server doesn't use.
-					.tlsClientCertificateBoundAccessTokens(false)))
+					.tlsClientCertificateBoundAccessTokens(false)
+					// DPoP-bound tokens are accepted (below); say which proof algorithms (RFC 9728).
+					.claim("dpop_signing_alg_values_supported", DPOP_ALGORITHMS)))
+			// Accept DPoP-bound tokens (Authorization: DPoP plus a proof), which the auth server issues to
+			// clients that send a DPoP proof. Off by default in Spring; without it /mcp answers 401. A failed
+			// DPoP request gets Spring's DPoP challenge, to which we add resource_metadata as the Bearer
+			// challenge has.
+			.oauth2ResourceServer(resourceServer -> resourceServer
+				.dPoP(dPoP -> dPoP.authenticationFailureHandler(new DPoPResourceMetadataFailureHandler("/mcp"))))
 			.csrf(AbstractHttpConfigurer::disable) // bearer tokens only, no cookies
 			.httpBasic(AbstractHttpConfigurer::disable)
 			.formLogin(AbstractHttpConfigurer::disable)
