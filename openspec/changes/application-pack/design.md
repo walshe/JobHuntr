@@ -1,0 +1,198 @@
+## Context
+
+JobHuntr finds and stores jobs. The user reviews them in Claude Code or Claude Desktop and marks the
+interesting ones SHORTLISTED with `set_job_status`, often in bulk through the `triage_new` prompt.
+Applying is then manual. This change prepares the material for each shortlisted job (see
+`proposal.md`).
+
+Facts that shape the design:
+- The user keeps their CVs as `.docx` and `.pdf`, in two variants: a backend engineer CV and an
+  enterprise backend consultant and AI engineer CV, in a personal folder outside the repo. In both,
+  the headline is the second paragraph of the body, a plain paragraph of one or two runs in the form
+  "<role> | <specialities>", with no text boxes, tables or headers (checked 2026-12-25, task 1.1).
+- Their online CV is a website. A Markdown snapshot of it was prepared once, outside JobHuntr, and
+  saved next to the CVs (2026-12-25).
+- Everything personal is outside the public repo or gitignored: `profile.yaml`, `.env`. CVs, the
+  profile snapshot and the packs join that list.
+- Postings are already normalised: title, company, canonical skills (`SkillNormaliser`), rate,
+  remote scope, and a local embedding per posting (`LocalEmbedder`, all-MiniLM-L6-v2).
+- The server already calls an LLM through OpenRouter for extraction (Spring AI, cheap default model).
+- LibreOffice is installed on the user's Mac (`soffice` inside
+  `/Applications/LibreOffice.app`, not on the PATH).
+- Tool groups map onto OAuth scopes (read, write, trigger) when the optional OAuth mode is on
+  (archived change `mcp-oauth`).
+
+## Goals / Non-Goals
+
+**Goals:**
+- Shortlisting a job produces a ready-to-use folder without any further step.
+- The CV keeps the user's layout exactly; only the role at the start of the headline changes.
+- Nothing in a pack states something about the user that is not in their own profile material.
+- The user can redo a pack, pick another CV variant, or replace the note from Claude.
+- A failure to build a pack never affects the status change or the rest of JobHuntr.
+
+**Non-Goals:** see the proposal's Non-goals. In short: no packs for unshortlisted jobs, no CV body
+rewriting, no sending, no PDF editing, English only.
+
+## Decisions
+
+### D1. Build packs on the SHORTLISTED transition, in the background
+A pack is queued for each job that `set_job_status` actually moves to SHORTLISTED (the `updated` ids,
+not `unchanged` ones), after the status transaction commits. A single background worker builds packs
+one at a time. `set_job_status` returns at once with `packs_queued` listing those ids. An automatic
+build never touches a pack folder that already exists, so re-shortlisting a job keeps what the user
+has edited.
+
+- *Alternative: a tool only, no automatic trigger.* Simpler, but the user asked for packs to appear
+  on shortlisting, and forgetting to call the tool is the common case.
+- *Alternative: build for every job found.* Rejected in the proposal: clutter and wasted LLM calls.
+- *Alternative: build inside the `set_job_status` call.* A batch of 15 shortlists would take a minute
+  and a converter failure would surface as a status-change error.
+
+### D2. The server drafts the note; the client can replace it
+One LLM call per pack drafts the headline and the note. `prepare_application` accepts an optional
+`cover_note`: when given, it is written as is (no LLM call for the note) so Claude can rewrite the
+note with the user and save it. The truthfulness check (D6) still runs on a supplied note, and
+reports problems as warnings rather than refusing, because the user is in the loop.
+
+- *Alternative: the client writes every note (an MCP prompt).* Free and interactive, but nothing
+  happens on a bulk shortlist, which defeats D1.
+- *Alternative: server only.* Loses the "make it less formal" loop with Claude.
+
+### D3. Edit the `.docx` with Apache POI, finding the headline by its text
+Each CV variant in `profile.yaml` declares its `.docx` path and its current `headline` text. The
+builder copies the `.docx`, finds the first paragraph whose text equals the configured headline
+(ignoring surrounding whitespace; searching body paragraphs, tables and headers), replaces the text
+in the first run and empties the paragraph's other runs, so the first run's formatting is kept. If
+the headline is not found, the build fails with a message naming the variant and the text it looked
+for.
+
+- *Alternative: a placeholder such as `{{HEADLINE}}` in the user's `.docx`.* Robust, but the user's
+  real CV would then show the placeholder. Kept as a fallback if the spike shows text matching is
+  unreliable on the user's files.
+- *Alternative: Word content controls or bookmarks.* Needs the user to edit their CV in Word first.
+- *Alternative: editing the PDF.* Not reliable; out of scope.
+
+### D4. Render the PDF with LibreOffice headless (spike decides)
+The edited `.docx` is converted with `soffice --headless --convert-to pdf`. The path to `soffice` is
+configurable (`JOBHUNTR_SOFFICE`), defaulting to the PATH and then the macOS app bundle. If no
+converter is found or conversion fails, the pack is still written with the `.docx` only, and the
+build result carries a warning saying how to install or configure LibreOffice.
+
+- *Alternative: a Java library (docx4j export, POI plus a PDF library).* No external program, but the
+  output usually differs from Word's layout (fonts, spacing), which matters for a CV. The spike
+  compares one against LibreOffice on the user's real CVs.
+- *Alternative: Microsoft Word through AppleScript.* Best fidelity, macOS only and needs Word.
+
+### D5. Pick the CV variant with local embeddings
+The builder embeds each variant's `description` plus `headline` with the existing local embedder and
+picks the variant whose embedding is most similar to the posting's stored embedding. The choice, and
+the scores, are recorded in the pack. `prepare_application` takes an optional `cv_variant` to
+override it. With one variant configured, it is always used.
+
+- *Alternative: ask the LLM to choose.* Costs a call, less predictable, and harder to test.
+- *Alternative: rules on job skills (e.g. "agent" in the title).* Brittle and needs maintaining.
+
+### D6. One structured LLM call, checked for invented facts
+Inputs: job title, company, canonical skills and a description excerpt; the chosen variant's current
+headline; the profile snapshot; and `profile.yaml` notes. The model returns JSON `{role,
+cover_note}`.
+
+**Only the role changes (D6a).** The user's headlines have the form "<role> | <specialities>". The
+model drafts only the role; the builder keeps everything from the first `|` onwards exactly as in the
+variant's headline, spacing included. For example (fictional), "Software Engineer  |  Payments Systems, Go,
+Postgres" becomes "Platform Engineer  |  Payments Systems, Go, Postgres" for a platform role. A headline without `|` is
+replaced by the role alone. Chosen by the user as the safest option for now (2026-12-25): the line
+keeps its length and layout, and the specialities stay as the user wrote them.
+
+- *Alternative: rewrite the whole line, specialities included, to suit the job.* Better fit, more room
+  for drift, and the line may wrap. Possible later, after reviewing real packs.
+- *Alternative: rewrite the line but only reorder or pick specialities already in the CV's skills
+  section.* A middle path, also deferred. The prompt is versioned like extraction's (`prompts/application-<version>.st`).
+
+The output is checked before anything is written:
+- The role is one line of at most 60 characters and contains no `|`. The note is at most 120 words.
+- **Truthfulness:** every canonical skill (using `SkillNormaliser`'s vocabulary) that the role or
+  note mentions must also appear in the snapshot or the profile. A skill the job wants but the user's
+  material does not mention is the typical invented claim, and this check catches it without another
+  LLM call.
+
+On a failed check the call is retried once with the problems listed. If it fails again, the CV keeps
+the variant's original headline, the note is not written, and the result says why. This mirrors
+extraction's validate-and-retry (posting-extraction "Validation and retry").
+
+- *Alternative: a second LLM call as a judge.* Catches more than skills (job titles, years), but costs
+  a call and is itself unreliable. Deferred; the skill check covers the common case.
+
+### D7. Profile snapshot: prepared outside JobHuntr, only read by it
+`profile.yaml` gains `cv_snapshot`, the path to a Markdown file holding the facts about the candidate
+(a `~` is expanded). The file is prepared outside JobHuntr, once, from the online CV, and lives with
+the user's CVs, not in the repo. JobHuntr reads it on every build (it is small) and never fetches or
+writes it. The user edits it like any note and refreshes it by hand when the website changes. If it
+is not configured or cannot be read, packs are still built from `profile.yaml` alone, with a warning.
+
+- *Alternative: JobHuntr fetches the URL once and caches it (the first draft of this design).* Ties
+  the app to one website's HTML, adds a network fetch and an HTML-to-text step to the app, and hides
+  the facts in a cache file. Rejected by the user in review: the facts are better kept as a plain
+  file the user owns.
+- *Alternative: fetch on every build.* Slower, and a site outage would break packs.
+- *Alternative: copy facts into `profile.yaml`.* YAML is a poor home for a page of prose.
+
+### D8. Folder layout and naming
+Root: `JOBHUNTR_APPLICATIONS_DIR`, default `$HOME/JobHuntr/applications`. A leading `~` is expanded
+(the mcp-oauth run showed that an unexpanded `~` creates a folder literally named `~`). Folder:
+`<company>-<title>-<job id>`, lowercased ASCII, separators collapsed, company and title cut so the
+name stays under 100 characters. The builder finds an existing pack by the job id suffix, so a
+changed title does not create a second folder.
+
+Files:
+- `<Name> CV - <Job title>.docx` and `.pdf`. `<Name>` comes from `profile.yaml` `name`; without it the
+  files are `CV - <Job title>.*`. Characters not allowed in file names are removed.
+- `cover-note.md`
+- `job.md`: title, company, link, engagement, rate, remote scope and allowed regions, and the full
+  description.
+- `pack.json`: job id, variant chosen and scores, headline, prompt version, model, time built,
+  warnings. It lets a rebuild know which files it generated.
+
+`prepare_application` replaces the files listed in `pack.json` and leaves any other file the user
+added to the folder.
+
+### D9. Configuration split
+Personal details (name, snapshot path, CV variants) go in `profile.yaml`, which is already personal,
+gitignored and reloaded on change. Machine settings (applications folder, `soffice` path, on/off
+switch) go in environment variables, like the rest of JobHuntr's settings. Packs are off unless at
+least one CV variant is configured.
+
+### D10. `prepare_application` is a write-group tool
+It writes local files and calls the LLM, but fetches nothing from job sources, so it belongs with
+`set_job_status` in the write group (`jobs:write` under OAuth), not with `refresh_sources`. Annotations:
+readOnlyHint false, destructiveHint true (a rebuild replaces generated files), idempotentHint false
+(LLM output differs between calls), openWorldHint true (LLM call).
+
+## Risks / Trade-offs
+
+- [The headline is split oddly or sits in a text box in the user's `.docx`] → The spike runs D3 on the
+  user's real CVs (locally, never committed). Fall back to a placeholder or a configured paragraph
+  index.
+- [LibreOffice output differs from the user's PDF] → The spike compares them side by side. The `.docx`
+  is always in the pack, so the user can export from Word when it matters.
+- [The LLM states something untrue in prose (years, titles) that the skill check misses] → Short
+  notes, a prompt that limits claims to the snapshot, and the user reviews every pack before sending.
+  A judge call is deferred (D6).
+- [A bulk shortlist queues many packs and LLM calls] → One worker, sequential; a typical triage
+  shortlists under 20 jobs, well under a cent each.
+- [Personal files leak into the public repo] → Packs default to outside the repo; the CVs and the
+  snapshot live in the user's own folder, and `profile.yaml` (which holds their paths) is gitignored; tests generate a fictional `.docx`; the usual pre-commit scan.
+- [The pack worker dies with the app mid-build] → The next `prepare_application` call, or the next
+  shortlist after the folder is removed, rebuilds it. Queued builds are not persisted.
+
+## Migration Plan
+
+Additive. With no CV variants in `profile.yaml`, nothing changes: no packs, no LLM calls,
+`set_job_status` returns `packs_queued: []`. Rollback is removing the variants from the profile.
+
+## Open Questions
+
+- LibreOffice or a Java converter for the PDF? (Spike, task 1.)
+- Should a pack also be built on APPLIED for jobs that skipped SHORTLISTED? Assumed no for now.
+- Is 120 words the right limit for the note? Easy to change in the prompt and the check.

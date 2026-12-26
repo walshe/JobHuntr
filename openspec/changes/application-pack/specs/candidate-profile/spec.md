@@ -1,0 +1,20 @@
+## MODIFIED Requirements
+
+### Requirement: Profile file
+The system SHALL read a candidate profile from a YAML file at a configurable path (default `./profile.yaml`) with fields: home_country (ISO alpha-2), timezone (IANA), min_rate_usd_day (integer), engagements (list of engagement values), work_modes (list of work mode values, default [REMOTE]), core_skills (list), avoid (list of free-text items), notes (free text). It SHALL also accept these optional fields for application packs: name (free text, used in CV file names), cv_snapshot (path to a Markdown file of facts about the candidate, typically a copy of their online CV, with a leading `~` expanded), and cv_variants (list of {name, docx (path, with a leading `~` expanded), headline (the headline text as it appears in that .docx), description (one line saying which roles the variant suits)}). The file SHALL be re-read when its content changes, without restarting the application.
+
+#### Scenario: Edited profile takes effect
+- **WHEN** the user changes min_rate_usd_day in the file from 500 to 600
+- **THEN** the next search without an explicit min rate SHALL apply 600
+
+#### Scenario: Invalid profile
+- **WHEN** the profile file is missing or fails to parse
+- **THEN** the system SHALL keep running, apply no profile defaults, and report the problem in the `profile://me` resource and in `applied_filters` of search results
+
+#### Scenario: CV variants declared
+- **WHEN** profile.yaml lists two cv_variants named "ai" and "agentic" with docx paths, headlines and descriptions
+- **THEN** both SHALL be available for application packs and shown in the `profile://me` resource
+
+#### Scenario: CV variant file missing
+- **WHEN** a cv_variant's docx path does not exist
+- **THEN** the profile SHALL still load, and the `profile://me` resource SHALL report the missing file

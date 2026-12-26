@@ -60,9 +60,11 @@ Flow: propose → implement the tasks group by group, ticking checkboxes in `tas
 wrappers for these steps in `.claude/skills/` and `.claude/commands/opsx/`. Other tools can follow
 the same steps by hand or with the `openspec` CLI.
 
-**Current work in progress:** none merged yet. `mcp-oauth` is finished and archived. Next up is
-`application-pack` (a CV with a job-specific headline, a short cover note and a copy of the posting
-for each shortlisted job), proposed on branch `docs/application-pack-proposal`.
+**Current work in progress:** `application-pack` (when a job is shortlisted, a folder with the CV,
+its headline's role changed to suit the job, a short cover note and a copy of the posting). Resume at
+task group 1, the spike on the user's real CVs (1.1 and 1.5 are done), in
+`openspec/changes/application-pack/tasks.md`. The user's CVs and profile snapshot are personal: they
+live outside the repo, and nothing from them may be committed (see `spike-notes.md`).
 
 ## Commands
 
