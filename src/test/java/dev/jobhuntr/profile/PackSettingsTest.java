@@ -44,8 +44,8 @@ class PackSettingsTest {
 		CandidateProfile p = s.profile();
 		assertThat(p.name()).isEqualTo("Alex Example");
 		assertThat(p.packsEnabled()).isTrue();
-		assertThat(p.cvVariants()).extracting(CvVariant::name).containsExactly("backend", "ai");
-		assertThat(p.cvVariants().get(0).headline()).isEqualTo("Software Engineer  |  Payments Systems, Go, Postgres");
+		assertThat(p.cvVariants().entries()).extracting(CvVariant::name).containsExactly("backend", "ai");
+		assertThat(p.cvVariants().entries().get(0).headline()).isEqualTo("Software Engineer  |  Payments Systems, Go, Postgres");
 		assertThat(PackSettings.resolve(p.cvSnapshot(), s.path())).isEqualTo(dir.resolve("cv/snapshot.md"));
 		assertThat(PackSettings.problems(p, s.path())).isEmpty();
 	}
@@ -55,7 +55,7 @@ class PackSettingsTest {
 		CandidateProfile p = load("home_country: IE\nmin_rate_usd_day: 500\n").profile();
 
 		assertThat(p.packsEnabled()).isFalse();
-		assertThat(p.cvVariants()).isEmpty();
+		assertThat(p.cvVariants().entries()).isEmpty();
 		assertThat(p.name()).isNull();
 		assertThat(p.cvSnapshot()).isNull();
 		assertThat(PackSettings.problems(p, dir.resolve("profile.yaml"))).isEmpty();
@@ -131,15 +131,53 @@ class PackSettingsTest {
 			.satisfies(p -> assertThat(p).contains("cv_snapshot is not set"));
 	}
 
+	/** Design D9: a typo in CV settings is a pack warning; the profile, and its search defaults, still load. */
 	@Test
-	void misspeltVariantFieldIsNamed() throws IOException {
+	void misspeltVariantFieldIsAWarningNotAProfileError() throws IOException {
 		ProfileState s = load("""
+				min_rate_usd_day: 600
 				cv_variants:
-				  - {name: a, docx: a.docx, headlin: Engineer}
+				  - {name: a, docx: a.docx, headlin: Engineer, description: x}
 				""");
 
-		assertThat(s.ok()).isFalse();
-		assertThat(s.error()).contains("unknown field 'headlin'").contains("headline");
+		assertThat(s.ok()).isTrue();
+		assertThat(s.profile().minRateUsdDay()).isEqualTo(600);
+		assertThat(PackSettings.problems(s.profile(), s.path()))
+			.anySatisfy(p -> assertThat(p).contains("'a'").contains("unknown field 'headlin'").contains("headline"))
+			.anySatisfy(p -> assertThat(p).contains("'a'").contains("no headline"));
+	}
+
+	@Test
+	void wronglyShapedVariantsAreWarningsNotProfileErrors() throws IOException {
+		ProfileState notAList = load("min_rate_usd_day: 600\ncv_variants: backend.docx\n");
+		assertThat(notAList.ok()).isTrue();
+		assertThat(notAList.profile().minRateUsdDay()).isEqualTo(600);
+		assertThat(notAList.profile().packsEnabled()).isFalse();
+		assertThat(notAList.profile().cvVariants().issues()).singleElement()
+			.satisfies(p -> assertThat(p).contains("must be a list").contains("packs are off"));
+
+		ProfileState aMapping = load("cv_variants: {name: a, docx: a.docx}\n");
+		assertThat(aMapping.ok()).isTrue();
+		assertThat(aMapping.profile().cvVariants().issues()).singleElement()
+			.satisfies(p -> assertThat(p).contains("must be a list").contains("a mapping"));
+
+		ProfileState badEntries = load("""
+				cv_variants:
+				  - just-a-string
+				  - {name: a, docx: [x.docx], headline: H, description: d}
+				""");
+		assertThat(badEntries.ok()).isTrue();
+		assertThat(badEntries.profile().cvVariants().entries()).extracting(CvVariant::name).containsExactly("a");
+		assertThat(PackSettings.problems(badEntries.profile(), badEntries.path()))
+			.anySatisfy(p -> assertThat(p).contains("entry 1").contains("must be a mapping"))
+			.anySatisfy(p -> assertThat(p).contains("'a'").contains("'docx' must be text"))
+			.anySatisfy(p -> assertThat(p).contains("'a'").contains("no docx path"));
+	}
+
+	@Test
+	void emptyVariantsMeanPacksOff() throws IOException {
+		assertThat(load("cv_variants:\n").profile().packsEnabled()).isFalse();
+		assertThat(load("cv_variants: []\n").profile().packsEnabled()).isFalse();
 	}
 
 	/** An odd path is a problem line, never an exception that takes down profile://me. */
@@ -168,8 +206,8 @@ class PackSettingsTest {
 
 		assertThat(s.error()).isNull();
 		assertThat(s.profile().name()).isEqualTo("Alex Example");
-		assertThat(s.profile().cvVariants()).extracting(CvVariant::name).containsExactly("backend", "ai");
-		assertThat(s.profile().cvVariants()).allSatisfy(v -> assertThat(v.headline()).isNotNull());
+		assertThat(s.profile().cvVariants().entries()).extracting(CvVariant::name).containsExactly("backend", "ai");
+		assertThat(s.profile().cvVariants().entries()).allSatisfy(v -> assertThat(v.headline()).isNotNull());
 	}
 
 	@Test

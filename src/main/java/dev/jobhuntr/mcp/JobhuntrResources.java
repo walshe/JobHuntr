@@ -87,12 +87,16 @@ public class JobhuntrResources {
 		if (!p.packsEnabled()) {
 			md.append("Off: add `cv_variants` to the profile to prepare a CV and cover note when a job is "
 					+ "shortlisted.\n");
+			if (!p.cvVariants().issues().isEmpty()) {
+				md.append("\n**Problems** (they affect packs only; search defaults still apply):\n\n");
+				p.cvVariants().issues().forEach(issue -> md.append("- ").append(issue).append('\n'));
+			}
 			return;
 		}
 		if (p.cvSnapshot() != null) {
 			md.append("- **Profile snapshot:** ").append(shown(p.cvSnapshot(), s)).append('\n');
 		}
-		for (CvVariant v : p.cvVariants()) {
+		for (CvVariant v : p.cvVariants().entries()) {
 			md.append("- **CV variant `").append(v.name() == null ? "(no name)" : v.name()).append("`:** ");
 			md.append(v.docx() == null ? "(no docx)" : shown(v.docx(), s));
 			if (v.description() != null) {

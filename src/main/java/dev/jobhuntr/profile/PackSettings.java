@@ -77,9 +77,11 @@ public final class PackSettings {
 			problems.add("cv_snapshot is not set, so cover notes and headlines can only use facts from this "
 					+ "profile.");
 		}
+		problems.addAll(profile.cvVariants().issues());
 		Set<String> seen = new HashSet<>();
-		for (int i = 0; i < profile.cvVariants().size(); i++) {
-			CvVariant v = profile.cvVariants().get(i);
+		List<CvVariant> variants = profile.cvVariants().entries();
+		for (int i = 0; i < variants.size(); i++) {
+			CvVariant v = variants.get(i);
 			String label = v.name() != null ? "cv_variants '" + v.name() + "'" : "cv_variants entry " + (i + 1);
 			if (v.name() == null) {
 				problems.add(label + " has no name.");

@@ -55,6 +55,16 @@ class ProfileResourceTest {
 			.contains("not a usable path");
 	}
 
+	@Test
+	void profileResourceShowsVariantProblemsEvenWhenPacksAreOff() throws IOException {
+		String md = JobhuntrResources.profileMarkdown(load("min_rate_usd_day: 600\ncv_variants: backend.docx\n"));
+
+		assertThat(md).contains("Status:** loaded")
+			.contains("Off: add `cv_variants`")
+			.contains("**Problems**")
+			.contains("cv_variants must be a list");
+	}
+
 	private ProfileState load(String yaml) throws IOException {
 		Path f = dir.resolve("profile.yaml");
 		Files.writeString(f, yaml);

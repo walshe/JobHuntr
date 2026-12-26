@@ -15,7 +15,7 @@ import dev.jobhuntr.domain.WorkMode;
  */
 public record CandidateProfile(String homeCountry, String timezone, Integer minRateUsdDay,
 		List<Engagement> engagements, List<WorkMode> workModes, List<String> coreSkills, List<String> avoid,
-		String notes, String name, String cvSnapshot, List<CvVariant> cvVariants) {
+		String notes, String name, String cvSnapshot, CvVariants cvVariants) {
 
 	public CandidateProfile {
 		homeCountry = homeCountry == null ? null : homeCountry.trim().toUpperCase(java.util.Locale.ROOT);
@@ -25,7 +25,7 @@ public record CandidateProfile(String homeCountry, String timezone, Integer minR
 		avoid = avoid == null ? List.of() : List.copyOf(avoid);
 		name = name == null || name.isBlank() ? null : name.strip();
 		cvSnapshot = cvSnapshot == null || cvSnapshot.isBlank() ? null : cvSnapshot.strip();
-		cvVariants = cvVariants == null ? List.of() : cvVariants.stream().filter(java.util.Objects::nonNull).toList();
+		cvVariants = cvVariants == null ? CvVariants.NONE : cvVariants;
 	}
 
 	/** Whether application packs are configured: at least one CV variant. */

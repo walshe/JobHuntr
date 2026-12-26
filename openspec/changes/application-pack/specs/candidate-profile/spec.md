@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Profile file
-The system SHALL read a candidate profile from a YAML file at a configurable path (default `./profile.yaml`) with fields: home_country (ISO alpha-2), timezone (IANA), min_rate_usd_day (integer), engagements (list of engagement values), work_modes (list of work mode values, default [REMOTE]), core_skills (list), avoid (list of free-text items), notes (free text). It SHALL also accept these optional fields for application packs: name (free text, used in CV file names), cv_snapshot (path to a Markdown file of facts about the candidate, typically a copy of their online CV), and cv_variants (list of {name, docx (path to the .docx), headline (the headline text as it appears in that .docx), description (one line saying which roles the variant suits)}). In these paths a leading `~` SHALL mean the home folder and a relative path SHALL be relative to the profile file's folder. Problems with these optional fields that do not stop the file parsing (a missing file, a variant without a name, headline or description, duplicate variant names, a docx path that is not a .docx) SHALL be reported as warnings in the `profile://me` resource and SHALL NOT make the profile invalid, so search defaults keep applying; files SHALL be checked when the resource is read, not only when the file changes. The file SHALL be re-read when its content changes, without restarting the application.
+The system SHALL read a candidate profile from a YAML file at a configurable path (default `./profile.yaml`) with fields: home_country (ISO alpha-2), timezone (IANA), min_rate_usd_day (integer), engagements (list of engagement values), work_modes (list of work mode values, default [REMOTE]), core_skills (list), avoid (list of free-text items), notes (free text). It SHALL also accept these optional fields for application packs: name (free text, used in CV file names), cv_snapshot (path to a Markdown file of facts about the candidate, typically a copy of their online CV), and cv_variants (list of {name, docx (path to the .docx), headline (the headline text as it appears in that .docx), description (one line saying which roles the variant suits)}). In these paths a leading `~` SHALL mean the home folder and a relative path SHALL be relative to the profile file's folder. Problems with these optional fields (a missing file, a variant without a name, headline or description, duplicate variant names, a docx path that is not a .docx, an unknown key in a variant, or a cv_variants value that is not a list of mappings) SHALL be reported as warnings in the `profile://me` resource and SHALL NOT make the profile invalid, so search defaults keep applying; files SHALL be checked when the resource is read, not only when the file changes. The file SHALL be re-read when its content changes, without restarting the application.
 
 #### Scenario: Edited profile takes effect
 - **WHEN** the user changes min_rate_usd_day in the file from 500 to 600
@@ -14,6 +14,10 @@ The system SHALL read a candidate profile from a YAML file at a configurable pat
 #### Scenario: CV variants declared
 - **WHEN** profile.yaml lists two cv_variants named "ai" and "agentic" with docx paths, headlines and descriptions
 - **THEN** both SHALL be available for application packs and shown in the `profile://me` resource
+
+#### Scenario: Misspelt variant key
+- **WHEN** a cv_variant has `headlin: Engineer` instead of `headline` and the profile sets min_rate_usd_day 600
+- **THEN** the profile SHALL load with min_rate_usd_day 600 applied to searches, and the `profile://me` resource SHALL warn about the unknown field 'headlin' and the missing headline
 
 #### Scenario: CV variant file missing
 - **WHEN** a cv_variant's docx path does not exist
