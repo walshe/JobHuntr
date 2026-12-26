@@ -61,9 +61,9 @@ wrappers for these steps in `.claude/skills/` and `.claude/commands/opsx/`. Othe
 the same steps by hand or with the `openspec` CLI.
 
 **Current work in progress:** `application-pack` (when a job is shortlisted, a folder with the CV,
-its headline's role changed to suit the job, a short cover note and a copy of the posting). Resume at
-task group 1, the spike on the user's real CVs (1.1 and 1.5 are done), in
-`openspec/changes/application-pack/tasks.md`. The user's CVs and profile snapshot are personal: they
+its headline's role changed to suit the job, a short cover note and a copy of the posting). The spike
+(group 1) is done: headline found by its text, PDFs from LibreOffice headless, plus a layout check.
+Resume at group 2 in `openspec/changes/application-pack/tasks.md`. The user's CVs and profile snapshot are personal: they
 live outside the repo, and nothing from them may be committed (see `spike-notes.md`).
 
 ## Commands

@@ -67,21 +67,37 @@ in the first run and empties the paragraph's other runs, so the first run's form
 the headline is not found, the build fails with a message naming the variant and the text it looked
 for.
 
+Confirmed by the spike (task 1.2, 2026-12-26) on both real CVs: the headline is one bold run (one CV
+also has an empty second run), the edit changes only that paragraph, and the copy renders identically
+apart from the headline. POI re-serialises the other parts when it saves (attribute order, whole-second
+timestamps, four empty relationship parts added); their content is unchanged.
+
 - *Alternative: a placeholder such as `{{HEADLINE}}` in the user's `.docx`.* Robust, but the user's
-  real CV would then show the placeholder. Kept as a fallback if the spike shows text matching is
-  unreliable on the user's files.
+  real CV would then show the placeholder. Not needed: text matching worked on both CVs.
 - *Alternative: Word content controls or bookmarks.* Needs the user to edit their CV in Word first.
 - *Alternative: editing the PDF.* Not reliable; out of scope.
 
-### D4. Render the PDF with LibreOffice headless (spike decides)
+### D4. Render the PDF with LibreOffice headless (decided by the spike)
 The edited `.docx` is converted with `soffice --headless --convert-to pdf`. The path to `soffice` is
 configurable (`JOBHUNTR_SOFFICE`), defaulting to the PATH and then the macOS app bundle. If no
 converter is found or conversion fails, the pack is still written with the `.docx` only, and the
 build result carries a warning saying how to install or configure LibreOffice.
 
-- *Alternative: a Java library (docx4j export, POI plus a PDF library).* No external program, but the
-  output usually differs from Word's layout (fonts, spacing), which matters for a CV. The spike
-  compares one against LibreOffice on the user's real CVs.
+The converter runs with its own LibreOffice profile (`-env:UserInstallation=` a folder under the
+applications root), so it neither clashes with a LibreOffice window the user has open nor touches
+their settings, and conversions run one at a time (the pack worker is single-threaded already).
+
+Spike findings (tasks 1.3–1.4, 2026-12-26): the user's own PDFs were exported from LibreOffice, so
+LibreOffice is their tool already. It keeps fonts, colours, tab-aligned dates and all links, takes
+about two seconds per file, and the edited copy differs from the unedited one only in the headline.
+But the page layout depends on the LibreOffice version: one CV, unedited, comes out a page longer on
+LibreOffice 25.2 than in the user's PDF from 24.2 (lines spaced slightly wider). So the pack compares
+its PDF with the **unedited `.docx` rendered by the same converter**, never with the user's own PDF
+(D6b).
+
+- *Alternative: a Java library.* docx4j with FOP was tried on the edited CVs: it swapped the fonts to
+  Times and Helvetica, dropped the colours, broke the tab-aligned role and date lines, and took 7–19
+  seconds per file. Rejected.
 - *Alternative: Microsoft Word through AppleScript.* Best fidelity, macOS only and needs Word.
 
 ### D5. Pick the CV variant with local embeddings
@@ -104,6 +120,18 @@ variant's headline, spacing included. For example (fictional), "Software Enginee
 Postgres" becomes "Platform Engineer  |  Payments Systems, Go, Postgres" for a platform role. A headline without `|` is
 replaced by the role alone. Chosen by the user as the safest option for now (2026-12-25): the line
 keeps its length and layout, and the specialities stay as the user wrote them.
+
+**The headline must stay on one line, and the CV must keep its page count (D6b).** The spike showed
+that a 55-character role, inside the 60-character limit, still wrapped the whole headline onto a
+second line, pushing four lines of page 1 onto page 2. What fits depends on the rest of the line: a
+ten-character allowance fitted one CV and wrapped the other, whose headline already nearly fills the
+line. The only length known to fit is the user's own headline, so the role may be at most as long as
+the variant's original role (the new headline is then no longer than the original). Character widths
+vary, so that is not a guarantee, and the builder also checks the result after rendering: the headline must still be one line in the PDF, and
+the PDF must have as many pages as the unedited `.docx` rendered by the same converter. If either
+check fails, the role is drafted once more with the problem named; if it still fails, the CV keeps the
+variant's original headline and the result says why. Without a converter the check is skipped and
+only the length rule applies.
 
 - *Alternative: rewrite the whole line, specialities included, to suit the job.* Better fit, more room
   for drift, and the line may wrap. Possible later, after reviewing real packs.
@@ -193,6 +221,5 @@ Additive. With no CV variants in `profile.yaml`, nothing changes: no packs, no L
 
 ## Open Questions
 
-- LibreOffice or a Java converter for the PDF? (Spike, task 1.)
 - Should a pack also be built on APPLIED for jobs that skipped SHORTLISTED? Assumed no for now.
 - Is 120 words the right limit for the note? Easy to change in the prompt and the check.
