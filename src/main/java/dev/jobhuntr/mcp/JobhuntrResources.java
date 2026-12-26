@@ -1,5 +1,6 @@
 package dev.jobhuntr.mcp;
 
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -74,6 +75,11 @@ public class JobhuntrResources {
 		return md.toString();
 	}
 
+	/** A path from the profile as resolved, or as written when it isn't a usable path. */
+	private static String shown(String raw, ProfileState s) {
+		return PackSettings.tryResolve(raw, s.path()).map(Path::toString).orElse(raw + " (not a usable path)");
+	}
+
 	/** Application packs: off, or the CV variants with their resolved files and any problems. */
 	private static void appendPacks(StringBuilder md, ProfileState s) {
 		CandidateProfile p = s.profile();
@@ -84,11 +90,11 @@ public class JobhuntrResources {
 			return;
 		}
 		if (p.cvSnapshot() != null) {
-			md.append("- **Profile snapshot:** ").append(PackSettings.resolve(p.cvSnapshot(), s.path())).append('\n');
+			md.append("- **Profile snapshot:** ").append(shown(p.cvSnapshot(), s)).append('\n');
 		}
 		for (CvVariant v : p.cvVariants()) {
 			md.append("- **CV variant `").append(v.name() == null ? "(no name)" : v.name()).append("`:** ");
-			md.append(v.docx() == null ? "(no docx)" : PackSettings.resolve(v.docx(), s.path()).toString());
+			md.append(v.docx() == null ? "(no docx)" : shown(v.docx(), s));
 			if (v.description() != null) {
 				md.append(" (").append(v.description()).append(')');
 			}

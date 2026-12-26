@@ -1,11 +1,13 @@
 package dev.jobhuntr.profile;
 
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -45,12 +47,28 @@ public final class PackSettings {
 		return p.normalize();
 	}
 
+	/**
+	 * {@link #resolve} for display and checks: empty when the value can't be a path on this system (e.g. it
+	 * contains a NUL character), so a bad value becomes a problem line rather than an exception.
+	 */
+	public static Optional<Path> tryResolve(String raw, Path profileFile) {
+		try {
+			return Optional.of(resolve(raw, profileFile));
+		}
+		catch (InvalidPathException e) {
+			return Optional.empty();
+		}
+	}
+
 	/** Problems with the pack settings, as sentences for {@code profile://me}; empty when all is well. */
 	public static List<String> problems(CandidateProfile profile, Path profileFile) {
 		List<String> problems = new ArrayList<>();
 		if (profile.cvSnapshot() != null) {
-			Path snapshot = resolve(profile.cvSnapshot(), profileFile);
-			if (!Files.isRegularFile(snapshot)) {
+			Path snapshot = tryResolve(profile.cvSnapshot(), profileFile).orElse(null);
+			if (snapshot == null) {
+				problems.add("cv_snapshot is not a usable path. Packs will be drafted from this profile alone.");
+			}
+			else if (!Files.isRegularFile(snapshot)) {
 				problems.add("cv_snapshot file not found: " + snapshot
 						+ ". Packs will be drafted from this profile alone.");
 			}
@@ -76,8 +94,12 @@ public final class PackSettings {
 				problems.add(label + " has no docx path.");
 			}
 			else {
-				Path docx = resolve(v.docx(), profileFile);
-				if (!docx.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".docx")) {
+				Path docx = tryResolve(v.docx(), profileFile).orElse(null);
+				if (docx == null) {
+					problems.add(label + " docx is not a usable path.");
+				}
+				else if (docx.getFileName() == null
+						|| !docx.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".docx")) {
 					problems.add(label + " docx must be a .docx file: " + docx);
 				}
 				else if (!Files.isRegularFile(docx)) {

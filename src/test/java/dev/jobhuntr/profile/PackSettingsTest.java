@@ -142,6 +142,23 @@ class PackSettingsTest {
 		assertThat(s.error()).contains("unknown field 'headlin'").contains("headline");
 	}
 
+	/** An odd path is a problem line, never an exception that takes down profile://me. */
+	@Test
+	void unusablePathsAreProblemsNotCrashes() throws IOException {
+		ProfileState s = load("""
+				cv_snapshot: "bad\\0name.md"
+				cv_variants:
+				  - {name: root, docx: /, headline: H, description: d}
+				  - {name: nul, docx: "cv\\0.docx", headline: H, description: d}
+				""");
+
+		assertThat(s.ok()).isTrue();
+		assertThat(PackSettings.problems(s.profile(), s.path())).satisfiesExactlyInAnyOrder(
+				p -> assertThat(p).contains("cv_snapshot").contains("not a usable path"),
+				p -> assertThat(p).contains("'root'").contains("must be a .docx"),
+				p -> assertThat(p).contains("'nul'").contains("not a usable path"));
+	}
+
 	/** The commented-out example in profile.example.yaml, uncommented, must be a valid profile. */
 	@Test
 	void exampleCvSettingsParseWhenUncommented() throws IOException {

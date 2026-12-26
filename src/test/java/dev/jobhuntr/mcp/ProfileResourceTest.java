@@ -42,6 +42,19 @@ class ProfileResourceTest {
 		assertThat(md).contains("## Application packs").contains("Off: add `cv_variants`").doesNotContain("Problems");
 	}
 
+	@Test
+	void profileResourceSurvivesUnusablePaths() throws IOException {
+		String md = JobhuntrResources.profileMarkdown(load("""
+				cv_snapshot: "bad\\0name.md"
+				cv_variants:
+				  - {name: root, docx: /, headline: H, description: d}
+				  - {name: nul, docx: "cv\\0.docx", headline: H, description: d}
+				"""));
+
+		assertThat(md).contains("## Application packs").contains("CV variant `root`").contains("CV variant `nul`")
+			.contains("not a usable path");
+	}
+
 	private ProfileState load(String yaml) throws IOException {
 		Path f = dir.resolve("profile.yaml");
 		Files.writeString(f, yaml);
