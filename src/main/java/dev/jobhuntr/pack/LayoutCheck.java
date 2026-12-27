@@ -1,0 +1,63 @@
+package dev.jobhuntr.pack;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
+
+/**
+ * Checks a rendered CV after its headline was edited (application-pack design D6b): the headline must
+ * still be on one line, and the CV must have as many pages as the unedited CV rendered by the same
+ * converter. The user's own PDF is never the reference, because its layout may come from another
+ * LibreOffice version.
+ */
+public final class LayoutCheck {
+
+	private LayoutCheck() {
+	}
+
+	/** The outcome; {@link #problems()} is empty when the layout held. */
+	public record Result(boolean headlineOnOneLine, int pages, int uneditedPages, List<String> problems) {
+
+		public Result {
+			problems = List.copyOf(problems);
+		}
+
+		public boolean ok() {
+			return problems.isEmpty();
+		}
+
+	}
+
+	public static Result check(Path edited, Path unedited, String headline) throws IOException {
+		int uneditedPages;
+		try (PDDocument doc = Loader.loadPDF(unedited.toFile())) {
+			uneditedPages = doc.getNumberOfPages();
+		}
+		try (PDDocument doc = Loader.loadPDF(edited.toFile())) {
+			int pages = doc.getNumberOfPages();
+			PDFTextStripper stripper = new PDFTextStripper();
+			stripper.setSortByPosition(true);
+			String wanted = squash(headline);
+			boolean oneLine = stripper.getText(doc).lines().map(LayoutCheck::squash).anyMatch(l -> l.contains(wanted));
+			List<String> problems = new ArrayList<>();
+			if (!oneLine) {
+				problems.add("the headline did not fit on one line");
+			}
+			if (pages != uneditedPages) {
+				problems.add("the CV has " + pages + " pages instead of " + uneditedPages);
+			}
+			return new Result(oneLine, pages, uneditedPages, problems);
+		}
+	}
+
+	/** Whitespace removed, so spacing differences in extracted text don't matter; a wrapped line still can't match. */
+	private static String squash(String s) {
+		return s.replaceAll("[\\s\\u00A0]+", "");
+	}
+
+}
