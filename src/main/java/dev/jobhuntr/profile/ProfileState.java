@@ -12,8 +12,18 @@ import java.time.Instant;
  * @param path the file read
  * @param rawText the file content as read (null when missing), for display
  * @param loadedAt when this state was produced
+ * @param packIssues pack settings that were ignored because of their shape (application-pack design D9)
  */
-public record ProfileState(CandidateProfile profile, String error, Path path, String rawText, Instant loadedAt) {
+public record ProfileState(CandidateProfile profile, String error, Path path, String rawText, Instant loadedAt,
+		java.util.List<String> packIssues) {
+
+	public ProfileState {
+		packIssues = packIssues == null ? java.util.List.of() : java.util.List.copyOf(packIssues);
+	}
+
+	public ProfileState(CandidateProfile profile, String error, Path path, String rawText, Instant loadedAt) {
+		this(profile, error, path, rawText, loadedAt, java.util.List.of());
+	}
 
 	public boolean ok() {
 		return profile != null;

@@ -1,5 +1,6 @@
 package dev.jobhuntr.mcp;
 
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -12,6 +13,9 @@ import dev.jobhuntr.ingestion.SourcesProperties;
 import dev.jobhuntr.ingestion.run.RunRepository;
 import dev.jobhuntr.ingestion.run.RunRepository.LastRun;
 import dev.jobhuntr.ingestion.run.SourceSummary;
+import dev.jobhuntr.profile.CandidateProfile;
+import dev.jobhuntr.profile.CvVariant;
+import dev.jobhuntr.profile.PackSettings;
 import dev.jobhuntr.profile.ProfileService;
 import dev.jobhuntr.profile.ProfileState;
 import org.springframework.ai.mcp.annotation.McpResource;
@@ -45,8 +49,8 @@ public class JobhuntrResources {
 
 	@McpResource(uri = "profile://me", name = "profile", title = "Candidate profile", mimeType = "text/markdown",
 			description = "The user's job-search profile (home country, minimum rate, engagements, work modes, "
-					+ "skills, things to avoid, notes) that supplies search defaults and guides triage. Shows "
-					+ "any error loading it.")
+					+ "skills, things to avoid, notes) that supplies search defaults and guides triage, and the "
+					+ "CV variants used for application packs. Shows any error loading it.")
 	public String profile() {
 		return profileMarkdown(profiles.current());
 	}
@@ -62,10 +66,45 @@ public class JobhuntrResources {
 				.append(s.error())
 				.append(" No profile defaults are applied to searches until this is fixed.\n");
 		}
+		if (s.ok()) {
+			appendPacks(md, s);
+		}
 		if (s.rawText() != null) {
 			md.append("\n```yaml\n").append(s.rawText().stripTrailing()).append("\n```\n");
 		}
 		return md.toString();
+	}
+
+	/** A path from the profile as resolved, or as written when it isn't a usable path. */
+	private static String shown(String raw, ProfileState s) {
+		return PackSettings.tryResolve(raw, s.path()).map(Path::toString).orElse(raw + " (not a usable path)");
+	}
+
+	/** Application packs: off, or the CV variants with their resolved files and any problems. */
+	private static void appendPacks(StringBuilder md, ProfileState s) {
+		CandidateProfile p = s.profile();
+		md.append("\n## Application packs\n\n");
+		if (!p.packsEnabled()) {
+			md.append(p.cvVariants().isEmpty()
+					? "Off: add `cv_variants` to the profile to prepare a CV and cover note when a job is shortlisted.\n"
+					: "Off: no CV variant has both a `docx` and a `headline`.\n");
+		}
+		if (p.cvSnapshot() != null) {
+			md.append("- **Profile snapshot:** ").append(shown(p.cvSnapshot(), s)).append('\n');
+		}
+		for (CvVariant v : p.cvVariants().entries()) {
+			md.append("- **CV variant `").append(v.name() == null ? "(no name)" : v.name()).append("`:** ");
+			md.append(v.docx() == null ? "(no docx)" : shown(v.docx(), s));
+			if (v.description() != null) {
+				md.append(" (").append(v.description()).append(')');
+			}
+			md.append('\n');
+		}
+		List<String> problems = PackSettings.problems(s);
+		if (!problems.isEmpty()) {
+			md.append("\n**Problems** (they affect packs only; search defaults still apply):\n\n");
+			problems.forEach(problem -> md.append("- ").append(problem).append('\n'));
+		}
 	}
 
 	@McpResource(uri = "job://{id}", name = "job", title = "Job posting", mimeType = "text/markdown",
