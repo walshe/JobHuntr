@@ -61,9 +61,12 @@ reports problems as warnings rather than refusing, because the user is in the lo
 
 ### D3. Edit the `.docx` with Apache POI, finding the headline by its text
 Each CV variant in `profile.yaml` declares its `.docx` path and its current `headline` text. The
-builder copies the `.docx`, finds the first paragraph whose text equals the configured headline
-(ignoring surrounding whitespace; searching body paragraphs, tables and headers), replaces the text
-in the first run and empties the paragraph's other runs, so the first run's formatting is kept. If
+builder copies the `.docx`, finds every paragraph whose text equals the configured headline
+(ignoring surrounding whitespace; searching body paragraphs, tables, headers and footers, since a CV
+may repeat its headline in a page header), puts the text in the first run that holds text and removes
+the paragraph's other text runs, so that run's formatting is kept. Tabs stay tab elements, and runs
+without text (an icon, a field) are kept. Group 3's review added these cases; the user's CVs need none
+of them. If
 the headline is not found, the build fails with a message naming the variant and the text it looked
 for.
 
@@ -85,7 +88,9 @@ build result carries a warning saying how to install or configure LibreOffice.
 
 The converter runs with its own LibreOffice profile (`-env:UserInstallation=` a folder under the
 applications root), so it neither clashes with a LibreOffice window the user has open nor touches
-their settings, and conversions run one at a time (the pack worker is single-threaded already).
+their settings, and conversions run one at a time (the pack worker is single-threaded already). After a timeout or an
+interrupt the converter is killed with its child processes (on Linux the work is done by a child
+`soffice.bin`), since a survivor would hold the profile and block every later conversion.
 
 Spike findings (tasks 1.3–1.4, 2026-12-26): the user's own PDFs were exported from LibreOffice, so
 LibreOffice is their tool already. It keeps fonts, colours, tab-aligned dates and all links, takes

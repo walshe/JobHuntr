@@ -8,7 +8,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import org.apache.poi.wp.usermodel.HeaderFooterType;
 import org.apache.poi.xwpf.usermodel.XWPFParagraph;
+import org.apache.poi.xwpf.usermodel.XWPFRun;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -120,12 +122,89 @@ class HeadlineEditorTest {
 	}
 
 	@Test
+	void everyCopyOfTheHeadlineIsChanged() throws IOException {
+		Path cv = dir.resolve("cv.docx");
+		try (XWPFDocument doc = new XWPFDocument()) {
+			doc.createHeader(HeaderFooterType.FIRST).createParagraph().createRun().setText(FictionalCv.HEADLINE);
+			doc.createHeader(HeaderFooterType.DEFAULT).createParagraph().createRun().setText(FictionalCv.HEADLINE);
+			doc.createParagraph().createRun().setText(FictionalCv.HEADLINE);
+			save(doc, cv);
+		}
+
+		HeadlineEditor.edit(cv, dir.resolve("out.docx"), "backend", FictionalCv.HEADLINE, "Platform Engineer");
+
+		try (XWPFDocument doc = open(dir.resolve("out.docx"))) {
+			String wanted = "Platform Engineer  |  Payments Systems, Go, Postgres";
+			assertThat(doc.getParagraphs().get(0).getText()).isEqualTo(wanted);
+			assertThat(doc.getHeaderList()).hasSize(2).allSatisfy(h -> assertThat(h.getText().strip()).isEqualTo(wanted));
+		}
+	}
+
+	@Test
+	void tabBeforeTheBarStaysARealTab() throws IOException {
+		Path cv = dir.resolve("cv.docx");
+		try (XWPFDocument doc = new XWPFDocument()) {
+			XWPFRun run = doc.createParagraph().createRun();
+			run.setBold(true);
+			run.setText("Software Engineer");
+			run.addTab();
+			run.setText("|  Remote");
+			save(doc, cv);
+		}
+
+		String headline = HeadlineEditor.edit(cv, dir.resolve("out.docx"), "backend", "Software Engineer\t|  Remote",
+				"Platform Engineer");
+
+		assertThat(headline).isEqualTo("Platform Engineer\t|  Remote");
+		try (XWPFDocument doc = open(dir.resolve("out.docx"))) {
+			XWPFParagraph p = doc.getParagraphs().get(0);
+			assertThat(p.getText()).isEqualTo("Platform Engineer\t|  Remote");
+			var r = p.getRuns().get(0).getCTR();
+			assertThat(r.sizeOfTabArray()).isEqualTo(1);
+			assertThat(r.getTList()).allSatisfy(t -> assertThat(t.getStringValue()).doesNotContain("\t"));
+			assertThat(r.xmlText()).containsSubsequence("Platform Engineer", "<w:tab/>", "|  Remote");
+		}
+	}
+
+	@Test
+	void runWithoutTextIsKeptAndTheTextRunKeepsItsFormatting() throws IOException {
+		Path cv = dir.resolve("cv.docx");
+		try (XWPFDocument doc = new XWPFDocument()) {
+			XWPFParagraph p = doc.createParagraph();
+			p.createRun().getCTR().addNewLastRenderedPageBreak();
+			XWPFRun text = p.createRun();
+			text.setBold(true);
+			text.setFontSize(14);
+			text.setText("Software Engineer  |");
+			p.createRun().setText("  Go");
+			save(doc, cv);
+		}
+
+		HeadlineEditor.edit(cv, dir.resolve("out.docx"), "backend", "Software Engineer  |  Go", "AI Engineer");
+
+		try (XWPFDocument doc = open(dir.resolve("out.docx"))) {
+			XWPFParagraph p = doc.getParagraphs().get(0);
+			assertThat(p.getText()).isEqualTo("AI Engineer  |  Go");
+			assertThat(p.getRuns()).hasSize(2);
+			assertThat(p.getRuns().get(0).getCTR().sizeOfLastRenderedPageBreakArray()).isEqualTo(1);
+			assertThat(p.getRuns().get(1).isBold()).isTrue();
+			assertThat(p.getRuns().get(1).getFontSizeAsDouble()).isEqualTo(14.0);
+		}
+	}
+
+	@Test
 	void roleAndWithRole() {
 		assertThat(HeadlineEditor.role("Software Engineer  |  Go")).isEqualTo("Software Engineer");
 		assertThat(HeadlineEditor.role("Software Engineer")).isEqualTo("Software Engineer");
 		assertThat(HeadlineEditor.withRole("Software Engineer  |  Go | Postgres", " AI Engineer "))
 			.isEqualTo("AI Engineer  |  Go | Postgres");
 		assertThat(HeadlineEditor.withRole("Engineer|Go", "AI Engineer")).isEqualTo("AI Engineer|Go");
+	}
+
+	private static void save(XWPFDocument doc, Path file) throws IOException {
+		try (var out = Files.newOutputStream(file)) {
+			doc.write(out);
+		}
 	}
 
 	private static XWPFDocument open(Path file) throws IOException {

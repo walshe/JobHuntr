@@ -110,6 +110,7 @@ public final class PdfRenderer {
 		}
 		synchronized (LOCK) {
 			Path work = null;
+			Process process = null;
 			try {
 				Files.createDirectories(profileDir);
 				work = Files.createTempDirectory(profileDir.toAbsolutePath().getParent(), ".pdf-");
@@ -118,11 +119,10 @@ public final class PdfRenderer {
 						"-env:UserInstallation=" + profileDir.toAbsolutePath().toUri(), "--headless", "--norestore",
 						"--nologo", "--nodefault", "--nolockcheck", "--convert-to", "pdf", "--outdir",
 						work.toString(), docx.toAbsolutePath().toString()));
-				Process process = new ProcessBuilder(command).redirectErrorStream(true)
+				process = new ProcessBuilder(command).redirectErrorStream(true)
 					.redirectOutput(log.toFile())
 					.start();
 				if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
-					process.destroyForcibly();
 					return new Result(null, "No PDF was made: LibreOffice took longer than " + timeout.toSeconds()
 							+ " seconds converting " + docx.getFileName() + ".");
 				}
@@ -144,8 +144,25 @@ public final class PdfRenderer {
 				return new Result(null, "No PDF was made: interrupted.");
 			}
 			finally {
+				// After a timeout or an interrupt, LibreOffice may still run (on Linux the real work is a child
+				// soffice.bin) and would hold the profile, blocking every later conversion.
+				if (process != null && process.isAlive()) {
+					kill(process);
+				}
 				deleteQuietly(work);
 			}
+		}
+	}
+
+	/** Kills the process and everything it started; the children first, before they are reparented. */
+	static void kill(Process process) {
+		process.descendants().forEach(ProcessHandle::destroyForcibly);
+		process.destroyForcibly();
+		try {
+			process.waitFor(5, TimeUnit.SECONDS);
+		}
+		catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
 		}
 	}
 

@@ -55,9 +55,14 @@ public final class LayoutCheck {
 		}
 	}
 
-	/** Whitespace removed, so spacing differences in extracted text don't matter; a wrapped line still can't match. */
-	private static String squash(String s) {
-		return s.replaceAll("[\\s\\u00A0]+", "");
+	/**
+	 * Comparable form: NFKC (so ligatures such as "ﬀ" become "ff"), without soft hyphens, zero-width
+	 * characters or whitespace, so differences in extracted text don't matter; a wrapped line still can't
+	 * match.
+	 */
+	static String squash(String s) {
+		return java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKC)
+			.replaceAll("[\\s\\u00A0\\u00AD\\u200B-\\u200D\\u2060\\uFEFF]+", "");
 	}
 
 }

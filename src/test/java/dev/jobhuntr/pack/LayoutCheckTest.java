@@ -89,6 +89,12 @@ class LayoutCheckTest {
 		assertThat(r.problems()).contains("the headline did not fit on one line");
 	}
 
+	@Test
+	void ligaturesSoftHyphensAndSpacingDontCountAsWrapping() {
+		assertThat(LayoutCheck.squash("Sta\uFB00 Engineer\u00AD |\u00A0Pro\uFB01les"))
+			.isEqualTo(LayoutCheck.squash("Staff Engineer | Profiles"));
+	}
+
 	/** One PDF page per list, one text line per string. */
 	private Path pdf(String name, List<List<String>> pages) throws IOException {
 		Path file = dir.resolve(name);

@@ -78,6 +78,50 @@ class PdfRendererTest {
 		assertThat(r.warning()).contains("took longer than");
 	}
 
+	/** Like soffice on Linux: the launcher waits on a child that does the work. Both must go. */
+	@Test
+	void timeoutKillsTheConvertersChildrenToo() throws Exception {
+		Path pidFile = dir.resolve("child.pid");
+		Path launcher = script(dir.resolve("bin/soffice"), "sleep 60 & echo $! > " + pidFile + "; wait");
+		PdfRenderer renderer = new PdfRenderer(new PdfRenderer.Lookup(launcher, null), dir.resolve("lo-profile"),
+				Duration.ofMillis(1500));
+
+		PdfRenderer.Result r = renderer.render(FictionalCv.write(dir.resolve("cv.docx")), dir.resolve("cv.pdf"));
+
+		assertThat(r.warning()).contains("took longer than");
+		assertGone(Long.parseLong(Files.readString(pidFile).strip()));
+	}
+
+	@Test
+	void interruptedBuildKillsTheConverter() throws Exception {
+		Path pidFile = dir.resolve("child.pid");
+		Path launcher = script(dir.resolve("bin/soffice"), "sleep 60 & echo $! > " + pidFile + "; wait");
+		PdfRenderer renderer = new PdfRenderer(new PdfRenderer.Lookup(launcher, null), dir.resolve("lo-profile"),
+				Duration.ofSeconds(60));
+		Path cv = FictionalCv.write(dir.resolve("cv.docx"));
+		PdfRenderer.Result[] result = new PdfRenderer.Result[1];
+		Thread build = new Thread(() -> result[0] = renderer.render(cv, dir.resolve("cv.pdf")));
+
+		build.start();
+		for (int i = 0; i < 100 && !(Files.exists(pidFile) && Files.size(pidFile) > 0); i++) {
+			Thread.sleep(50);
+		}
+		build.interrupt();
+		build.join(10_000);
+
+		assertThat(build.isAlive()).isFalse();
+		assertThat(result[0].warning()).contains("interrupted");
+		assertGone(Long.parseLong(Files.readString(pidFile).strip()));
+	}
+
+	private static void assertGone(long pid) throws InterruptedException {
+		for (int i = 0; i < 50 && ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false); i++) {
+			Thread.sleep(100);
+		}
+		assertThat(ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false)).as("child %d still running", pid)
+			.isFalse();
+	}
+
 	@Test
 	void realConversionWithItsOwnProfile() throws IOException {
 		PdfRenderer renderer = new PdfRenderer(System.getenv("JOBHUNTR_SOFFICE"), dir.resolve("lo-profile"),

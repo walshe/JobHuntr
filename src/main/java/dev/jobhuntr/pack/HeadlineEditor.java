@@ -15,15 +15,18 @@ import org.apache.poi.xwpf.usermodel.XWPFRun;
 import org.apache.poi.xwpf.usermodel.XWPFTable;
 import org.apache.poi.xwpf.usermodel.XWPFTableCell;
 import org.apache.poi.xwpf.usermodel.XWPFTableRow;
+import org.apache.xmlbeans.impl.xb.xmlschema.SpaceAttribute;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTR;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTText;
 
 /**
  * Copies a CV {@code .docx} with only its headline's role changed (application-pack design D3, D6a).
  *
  * <p>
- * The headline is the first paragraph, in the body, tables, headers or footers, whose text equals the
- * variant's configured headline ignoring surrounding whitespace. Its first run gets the new text, so its
- * formatting is kept, and the paragraph's other runs are removed. The new headline is the role followed
+ * The headline is every paragraph, in the body, tables, headers or footers, whose text equals the
+ * variant's configured headline ignoring surrounding whitespace (usually one; a CV may repeat it in a
+ * page header). In each, the first run holding text gets the new text, so its formatting is kept, tabs
+ * stay real tabs, the other text runs are removed, and runs without text (an icon, say) are kept. The new headline is the role followed
  * by the original from its first {@code |} onwards, spacing included (the role alone when there is no
  * {@code |}). The source file is only read.
  */
@@ -70,14 +73,16 @@ public final class HeadlineEditor {
 			throw new IOException("Refusing to overwrite the CV itself: " + source);
 		}
 		try (InputStream in = Files.newInputStream(source); XWPFDocument doc = new XWPFDocument(in)) {
-			XWPFParagraph paragraph = find(doc, headline);
-			if (paragraph == null) {
+			List<XWPFParagraph> found = find(doc, headline);
+			if (found.isEmpty()) {
 				throw new HeadlineNotFoundException("CV variant '" + variant + "': the headline \"" + headline.strip()
 						+ "\" was not found in " + source
 						+ ". Set the variant's headline to the line exactly as it appears in the .docx.");
 			}
-			String updated = withRole(paragraph.getText(), role);
-			replaceText(paragraph, updated);
+			String updated = withRole(found.get(0).getText(), role);
+			for (XWPFParagraph paragraph : found) {
+				replaceText(paragraph, withRole(paragraph.getText(), role));
+			}
 			Files.createDirectories(target.toAbsolutePath().getParent());
 			try (OutputStream out = Files.newOutputStream(target)) {
 				doc.write(out);
@@ -86,14 +91,11 @@ public final class HeadlineEditor {
 		}
 	}
 
-	private static XWPFParagraph find(XWPFDocument doc, String headline) {
+	private static List<XWPFParagraph> find(XWPFDocument doc, String headline) {
 		String wanted = headline.strip();
-		for (XWPFParagraph p : paragraphs(doc)) {
-			if (p.getText().strip().equals(wanted) && !p.getRuns().isEmpty()) {
-				return p;
-			}
-		}
-		return null;
+		return paragraphs(doc).stream()
+			.filter(p -> p.getText().strip().equals(wanted) && p.getRuns().stream().anyMatch(HeadlineEditor::hasText))
+			.toList();
 	}
 
 	/** Body paragraphs first, then tables (nested ones too), headers and footers. */
@@ -120,27 +122,56 @@ public final class HeadlineEditor {
 		}
 	}
 
-	/** The first run keeps its formatting and gets the whole text; the other runs go. */
+	/**
+	 * The first run with text keeps its formatting and gets the whole text, with tabs as tab elements; the
+	 * other runs with text, tabs or breaks go; runs without text (drawings, fields, bookmarks) stay.
+	 */
 	private static void replaceText(XWPFParagraph paragraph, String text) {
-		XWPFRun first = paragraph.getRuns().get(0);
-		CTR r = first.getCTR();
+		List<XWPFRun> runs = paragraph.getRuns();
+		int target = 0;
+		while (!hasText(runs.get(target))) {
+			target++;
+		}
+		CTR r = runs.get(target).getCTR();
+		clearText(r);
+		String[] parts = text.split("\t", -1);
+		for (int i = 0; i < parts.length; i++) {
+			if (i > 0) {
+				r.addNewTab();
+			}
+			if (!parts[i].isEmpty()) {
+				CTText t = r.addNewT();
+				t.setStringValue(parts[i]);
+				t.setSpace(SpaceAttribute.Space.PRESERVE);
+			}
+		}
+		for (int i = runs.size() - 1; i >= 0; i--) {
+			if (i != target && isTextual(runs.get(i).getCTR())) {
+				paragraph.removeRun(i);
+			}
+		}
+	}
+
+	private static boolean hasText(XWPFRun run) {
+		return run.getCTR().sizeOfTArray() > 0;
+	}
+
+	private static boolean isTextual(CTR r) {
+		return r.sizeOfTArray() > 0 || r.sizeOfTabArray() > 0 || r.sizeOfBrArray() > 0 || r.sizeOfCrArray() > 0;
+	}
+
+	private static void clearText(CTR r) {
+		while (r.sizeOfTArray() > 0) {
+			r.removeT(0);
+		}
 		while (r.sizeOfTabArray() > 0) {
 			r.removeTab(0);
 		}
 		while (r.sizeOfBrArray() > 0) {
 			r.removeBr(0);
 		}
-		if (r.sizeOfTArray() == 0) {
-			first.setText(text);
-		}
-		else {
-			first.setText(text, 0);
-			while (r.sizeOfTArray() > 1) {
-				r.removeT(1);
-			}
-		}
-		for (int i = paragraph.getRuns().size() - 1; i > 0; i--) {
-			paragraph.removeRun(i);
+		while (r.sizeOfCrArray() > 0) {
+			r.removeCr(0);
 		}
 	}
 
