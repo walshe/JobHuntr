@@ -3,6 +3,7 @@ package dev.jobhuntr.pack;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -120,32 +121,63 @@ public class PackBuilder {
 	}
 
 	/**
-	 * A build queued by shortlisting: skipped when the job already has a folder. A failure is logged and,
-	 * so the user can see it, recorded in a folder holding job.md and pack.json.
+	 * A build queued by shortlisting: skipped when the job already has a folder, checked again when the
+	 * files are written, so a pack made meanwhile by prepare_application (perhaps with the user's own
+	 * note) is never overwritten. A failure is logged and, so the user can see it, recorded in a folder
+	 * holding job.md and pack.json.
 	 */
 	public void buildQueued(String jobId) {
 		if (!enabled() || existing(jobId).isPresent()) {
 			return;
 		}
+		Staged staged = null;
 		try {
-			Result r = build(jobId, null, null);
-			log.info("Built the application pack for {} in {} ({} warnings)", jobId, r.folder(), r.warnings().size());
+			staged = prepare(jobId, null, null);
+			Optional<Result> r = commit(staged, true);
+			if (r.isPresent()) {
+				log.info("Built the application pack for {} in {} ({} warnings)", jobId, r.get().folder(),
+						r.get().warnings().size());
+			}
+			else {
+				log.info("Skipped the queued pack for {}: it was built meanwhile", jobId);
+			}
 		}
 		catch (RuntimeException e) {
 			log.warn("Could not build the application pack for {}: {}", jobId, e.getMessage());
 			recordFailure(jobId, e.getMessage());
 		}
+		finally {
+			deleteQuietly(staged == null ? null : staged.staging());
+		}
 	}
 
 	/**
 	 * Builds (or rebuilds) the job's pack now, replacing the files its pack.json lists and leaving other
-	 * files in the folder.
+	 * files in the folder. The slow part (drafting, rendering) holds no lock, so this never waits for a
+	 * queued build's LLM calls or PDFs; only the final write is serialised (design D9a).
 	 * @param requestedVariant a variant name, or null to choose by similarity
 	 * @param suppliedNote a note to write as given, or null to draft one
 	 * @throws IllegalArgumentException for an unknown job id or variant name
 	 * @throws PackException when packs are off or the CV cannot be prepared
 	 */
-	public synchronized Result build(String jobId, String requestedVariant, String suppliedNote) {
+	public Result build(String jobId, String requestedVariant, String suppliedNote) {
+		Staged staged = prepare(jobId, requestedVariant, suppliedNote);
+		try {
+			return commit(staged, false).orElseThrow();
+		}
+		finally {
+			deleteQuietly(staged.staging());
+		}
+	}
+
+	/** A build's output, complete in its staging folder and not yet in the pack folder. */
+	private record Staged(JobDetails.Detail job, Path staging, Map<String, Path> outputs, List<String> files,
+			VariantChooser.Choice choice, String headline, PackDrafter.Draft draft, String note, List<String> warnings,
+			Originals originals) {
+	}
+
+	/** Everything slow: choosing, drafting, editing and rendering, all inside a fresh staging folder. */
+	private Staged prepare(String jobId, String requestedVariant, String suppliedNote) {
 		ProfileState state = profiles.current();
 		if (!state.ok()) {
 			throw new PackException("Application packs need a valid profile.yaml: " + state.error());
@@ -174,6 +206,11 @@ public class PackBuilder {
 		Path original = PackSettings.tryResolve(variant.docx(), state.path())
 			.orElseThrow(() -> new PackException("CV variant '" + variant.name() + "': docx is not a usable path."));
 		Originals originals = Originals.of(profile, state.path());
+		originals.firstUnder(root).ifPresent(cv -> {
+			throw new PackException("The applications folder " + root + " contains your CV " + cv
+					+ ". Packs are not built there, so that nothing is ever written next to your CVs: set "
+					+ "JOBHUNTR_APPLICATIONS_DIR to a folder outside your CV folder.");
+		});
 
 		Path staging = null;
 		try {
@@ -226,15 +263,7 @@ public class PackBuilder {
 			warnings.addAll(draft.warnings());
 			warnings.addAll(renderWarnings);
 
-			// Write the pack.
 			String cvBase = PackFolder.cvBaseName(profile.name(), job.title());
-			Path folder = existing(job.id())
-				.orElse(root.resolve(PackFolder.folderName(job.company(), job.title(), job.id())));
-			Files.createDirectories(folder);
-			Optional<PackManifest> previous = PackManifest.read(folder);
-			if (previous.isPresent()) {
-				removeGenerated(folder, previous.get().files(), originals, warnings);
-			}
 			Map<String, Path> outputs = new LinkedHashMap<>();
 			outputs.put(cvBase + ".docx", cvDocx);
 			if (cvPdf != null) {
@@ -245,21 +274,141 @@ public class PackBuilder {
 			}
 			outputs.put(JOB_FILE, Files.writeString(staging.resolve("job.md"), PackFolder.jobMarkdown(job),
 					StandardCharsets.UTF_8));
-			for (var e : outputs.entrySet()) {
-				Files.move(e.getValue(), target(folder, e.getKey(), originals), StandardCopyOption.REPLACE_EXISTING);
-			}
 			List<String> files = PackFolder.generatedFiles(cvBase, cvPdf != null, note != null);
-			target(folder, PackManifest.FILE, originals);
-			new PackManifest(job.id(), variant.name(), choice.requested(), choice.scores(), headline,
-					draft.promptVersion(), draft.model(), Instant.now(), files, warnings)
-				.write(folder);
-			return new Result(folder.toAbsolutePath(), files, variant.name(), headline, note, warnings);
+			return new Staged(job, staging, outputs, files, choice, headline, draft, note, warnings, originals);
 		}
 		catch (IOException e) {
+			deleteQuietly(staging);
 			throw new PackException("Could not build the pack for " + job.id() + ": " + e.getMessage());
 		}
-		finally {
+		catch (RuntimeException e) {
 			deleteQuietly(staging);
+			throw e;
+		}
+	}
+
+	/** Moves a file; a seam so tests can make one move fail. */
+	@FunctionalInterface
+	interface Mover {
+
+		void move(Path from, Path to) throws IOException;
+
+	}
+
+	/** Plain moves, never replacing: whatever a build replaces has been set aside first. */
+	volatile Mover mover = (from, to) -> Files.move(from, to);
+
+	/** Held only while a pack folder is written, never during drafting or rendering. */
+	private final Object writeLock = new Object();
+
+	/**
+	 * Writes a staged build into the job's pack folder, all or nothing: the files it replaces or removes are
+	 * first set aside in the staging folder, and on any failure the new files are taken out again, the
+	 * old ones put back, and a folder this build created is removed.
+	 * @param onlyIfAbsent skip (empty result) when the job has a folder by now
+	 */
+	private Optional<Result> commit(Staged s, boolean onlyIfAbsent) {
+		synchronized (writeLock) {
+			JobDetails.Detail job = s.job();
+			Optional<Path> found = existing(job.id());
+			if (onlyIfAbsent && found.isPresent()) {
+				return Optional.empty();
+			}
+			Path folder = found.orElse(root.resolve(PackFolder.folderName(job.company(), job.title(), job.id())));
+			boolean created = !Files.isDirectory(folder);
+			List<String> warnings = new ArrayList<>(s.warnings());
+
+			// Every target is checked before anything changes.
+			Map<Path, Path> moves = new LinkedHashMap<>();
+			for (var e : s.outputs().entrySet()) {
+				moves.put(e.getValue(), target(folder, e.getKey(), s.originals()));
+			}
+			Path manifestFile = target(folder, PackManifest.FILE, s.originals());
+			List<Path> replaced = new ArrayList<>(moves.values());
+			replaced.add(manifestFile);
+			if (!created) {
+				PackManifest.read(folder).ifPresent(previous -> {
+					for (String name : previous.files()) {
+						if (s.files().contains(name)) {
+							continue;
+						}
+						try {
+							replaced.add(target(folder, name, s.originals()));
+						}
+						catch (PackException e) {
+							warnings.add("pack.json lists \"" + name
+									+ "\", which is not a file of this pack; it was left alone.");
+						}
+					}
+				});
+			}
+
+			List<Path[]> setAside = new ArrayList<>();
+			List<Path> movedIn = new ArrayList<>();
+			boolean manifestWritten = false;
+			try {
+				Files.createDirectories(folder);
+				Path backup = Files.createDirectories(s.staging().resolve("previous"));
+				for (Path p : replaced) {
+					// On a case-insensitive disk two names may be one file: set aside once, by whichever comes first.
+					if (Files.exists(p, LinkOption.NOFOLLOW_LINKS)) {
+						Path b = backup.resolve(String.valueOf(setAside.size()));
+						mover.move(p, b);
+						setAside.add(new Path[] { p, b });
+					}
+				}
+				for (var m : moves.entrySet()) {
+					mover.move(m.getKey(), m.getValue());
+					movedIn.add(m.getValue());
+				}
+				manifestWritten = true;
+				PackDrafter.Draft d = s.draft();
+				new PackManifest(job.id(), s.choice().variant().name(), s.choice().requested(), s.choice().scores(),
+						s.headline(), d.promptVersion(), d.model(), Instant.now(), s.files(), warnings)
+					.write(folder);
+				return Optional.of(new Result(folder.toAbsolutePath(), s.files(), s.choice().variant().name(),
+						s.headline(), s.note(), warnings));
+			}
+			catch (IOException | RuntimeException e) {
+				if (manifestWritten) {
+					movedIn.add(manifestFile);
+				}
+				undo(folder, created, movedIn, setAside);
+				if (e instanceof RuntimeException re) {
+					throw re;
+				}
+				throw new PackException("Could not write the pack for " + job.id() + " (the previous pack was kept): "
+						+ e.getMessage());
+			}
+		}
+	}
+
+	/** Takes the new files out, puts the old ones back, and removes a folder this build created. */
+	private static void undo(Path folder, boolean created, List<Path> movedIn, List<Path[]> setAside) {
+		for (Path p : movedIn) {
+			try {
+				Files.deleteIfExists(p);
+			}
+			catch (IOException e) {
+				log.warn("Could not remove {} after a failed pack write: {}", p, e.getMessage());
+			}
+		}
+		for (int i = setAside.size() - 1; i >= 0; i--) {
+			Path[] pair = setAside.get(i);
+			try {
+				Files.move(pair[1], pair[0]);
+			}
+			catch (IOException e) {
+				log.warn("Could not restore {} after a failed pack write: {}", pair[0], e.getMessage());
+			}
+		}
+		if (created) {
+			try {
+				Files.deleteIfExists(folder);
+			}
+			catch (IOException e) {
+				log.warn("Could not remove {} after a failed pack write: {}", folder, e.getMessage());
+			}
 		}
 	}
 
@@ -304,26 +453,6 @@ public class PackBuilder {
 		return new PackDrafter.Draft(null, d.coverNote(), d.attempts(), d.warnings(), d.promptVersion(), d.model());
 	}
 
-	/** Deletes the files a previous build generated, except anything that is not a plain file of this pack. */
-	private static void removeGenerated(Path folder, List<String> files, Originals originals, List<String> warnings) {
-		for (String name : files) {
-			Path file;
-			try {
-				file = target(folder, name, originals);
-			}
-			catch (PackException e) {
-				warnings.add("pack.json lists \"" + name + "\", which is not a file of this pack; it was left alone.");
-				continue;
-			}
-			try {
-				Files.deleteIfExists(file);
-			}
-			catch (IOException e) {
-				warnings.add("Could not remove the old " + name + ": " + e.getMessage());
-			}
-		}
-	}
-
 	/** A generated file's path: a plain name directly inside the folder, and never a configured CV. */
 	static Path target(Path folder, String name, Originals originals) {
 		if (name == null || name.isBlank() || name.contains("/") || name.contains("\\") || name.equals(".")
@@ -358,22 +487,34 @@ public class PackBuilder {
 		return v;
 	}
 
+	/** Records a failed queued build in a new folder, under the write lock; never over an existing one. */
 	private void recordFailure(String jobId, String message) {
-		try {
-			JobDetails.Detail job = details.find(jobId).orElse(null);
-			if (job == null || existing(jobId).isPresent()) {
-				return;
+		synchronized (writeLock) {
+			Path folder = null;
+			try {
+				JobDetails.Detail job = details.find(jobId).orElse(null);
+				ProfileState state = profiles.current();
+				if (job == null || !state.ok() || existing(jobId).isPresent()) {
+					return;
+				}
+				Originals originals = Originals.of(state.profile(), state.path());
+				if (originals.firstUnder(root).isPresent()) {
+					return; // never write into a folder holding the CVs; the log has the reason
+				}
+				Path candidate = root.resolve(PackFolder.folderName(job.company(), job.title(), job.id()));
+				Path jobFile = target(candidate, JOB_FILE, originals);
+				target(candidate, PackManifest.FILE, originals);
+				folder = Files.createDirectories(candidate);
+				Files.writeString(jobFile, PackFolder.jobMarkdown(job));
+				new PackManifest(jobId, null, false, Map.of(), null, null, null, Instant.now(),
+						List.of(JOB_FILE, PackManifest.FILE), List.of("The pack could not be built: " + message
+								+ " Fix this, then call prepare_application to build it."))
+					.write(folder);
 			}
-			Path folder = root.resolve(PackFolder.folderName(job.company(), job.title(), job.id()));
-			Files.createDirectories(folder);
-			Files.writeString(folder.resolve(JOB_FILE), PackFolder.jobMarkdown(job));
-			new PackManifest(jobId, null, false, Map.of(), null, null, null, Instant.now(),
-					List.of(JOB_FILE, PackManifest.FILE), List.of("The pack could not be built: " + message
-							+ " Fix this, then call prepare_application to build it."))
-				.write(folder);
-		}
-		catch (IOException | RuntimeException e) {
-			log.warn("Could not record the failed pack build for {}: {}", jobId, e.getMessage());
+			catch (IOException | RuntimeException e) {
+				log.warn("Could not record the failed pack build for {}: {}", jobId, e.getMessage());
+				deleteQuietly(folder); // a half-written record would stop the job ever being queued again
+			}
 		}
 	}
 
@@ -416,6 +557,42 @@ public class PackBuilder {
 				});
 			}
 			return new Originals(List.copyOf(paths));
+		}
+
+		/**
+		 * A configured CV inside {@code root} (or in a folder below it), if any. Paths are compared as text and
+		 * then, for folders that exist, as files, so a root spelled in another case (macOS) or through a
+		 * link still matches.
+		 */
+		Optional<Path> firstUnder(Path root) {
+			Path r = root.toAbsolutePath().normalize();
+			List<Path> roots = new ArrayList<>(List.of(r));
+			try {
+				roots.add(root.toRealPath());
+			}
+			catch (IOException e) {
+				// root does not exist yet
+			}
+			boolean rootExists = Files.isDirectory(r);
+			for (Path p : paths) {
+				if (roots.stream().anyMatch(p::startsWith)) {
+					return Optional.of(p);
+				}
+				if (!rootExists) {
+					continue;
+				}
+				for (Path a = p.getParent(); a != null; a = a.getParent()) {
+					try {
+						if (Files.isDirectory(a) && Files.isSameFile(a, r)) {
+							return Optional.of(p);
+						}
+					}
+					catch (IOException e) {
+						return Optional.of(p); // cannot tell: refuse
+					}
+				}
+			}
+			return Optional.empty();
 		}
 
 		boolean includes(Path target) {

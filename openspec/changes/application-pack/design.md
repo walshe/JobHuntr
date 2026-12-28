@@ -218,6 +218,18 @@ guarded rather than merely not written:
   symbolic link, and not the same file as any configured CV (compared by path and by real path).
   pack.json's file list goes through the same check before a rebuild deletes anything, since it is a
   file the user can edit; anything else it lists is left alone with a warning.
+- The applications root must not contain a CV. Staging folders, LibreOffice's profile and its work
+  folders all go under the root, so a root that is the CV folder (or a parent of it) would put files
+  next to the CVs; such a build is refused with a message naming `JOBHUNTR_APPLICATIONS_DIR`. The
+  check compares paths as text and then as files (`isSameFile` on each folder above each CV), so a
+  root typed in another case on a case-insensitive disk (macOS) still matches.
+- Writing a pack is all or nothing. Every target is checked first; then every file the build will
+  replace or remove (the new names, pack.json, and the old generated files not regenerated) is moved
+  aside into the staging folder, the new files are moved in, and pack.json is written last. On any
+  failure the new files are taken out, the old ones are moved back and a folder this build created is
+  removed, so the previous pack (or no folder) is left exactly as it was. Setting files aside before
+  anything moves in also covers a case-insensitive disk, where an old name differing only in case
+  from a new one is the same file: deleting the old name afterwards would delete the new CV.
 - An integration test fingerprints the CV folder (bytes and modification times of every file, hidden
   ones included) before and after a build and two rebuilds, with the real LibreOffice when installed.
 
@@ -256,7 +268,13 @@ least one CV variant is configured.
 `set_job_status` queues builds after `JobStatusService.setStatus` returns, and that method commits
 before it returns, so a build cannot delay or roll back the change; this is the "after commit" the
 tasks asked for, without an event bus. `PackQueue` has one worker thread and remembers queued ids, so
-shortlisting twice before a build finishes queues it once. A queued build that fails (a CV not found,
+shortlisting twice before a build finishes queues it once. A build drafts and renders in its own
+staging folder without holding a lock, so `prepare_application` never waits behind a queued build's LLM
+calls or LibreOffice runs; only writing into the pack folder takes a lock, and it is short. A queued
+build checks again for an existing folder when it takes that lock, so a pack made meanwhile by
+`prepare_application` (perhaps with the user's own note) is never overwritten; the failure record is
+written under that lock too, through the same write check, and is removed again if it cannot be
+written whole, so the job can still be queued. A queued build that fails (a CV not found,
 a headline missing from the `.docx`) still creates the folder with job.md and a pack.json whose
 warning says what to fix and to call `prepare_application`: otherwise the user would see the id in
 `packs_queued` and then nothing. A failed LLM call is not a failed build: the pack is written with the

@@ -377,6 +377,184 @@ class PackIntegrationTest {
 	}
 
 	@Test
+	void applicationsFolderHoldingACvIsRefused() throws Exception {
+		// JOBHUNTR_APPLICATIONS_DIR set to the CV folder itself, or to a parent of it.
+		Map<String, String> before = fingerprint(CVS);
+		String id = add("Platform Engineer", "Example Corp");
+		for (Path root : List.of(CVS, BASE)) {
+			PackBuilder builder = new PackBuilder(profiles, details, jdbc, drafterReturning(GOOD), embedder::embed,
+					noConverter(), root);
+			org.assertj.core.api.Assertions.assertThatThrownBy(() -> builder.build(id, null, null))
+				.isInstanceOf(PackBuilder.PackException.class)
+				.hasMessageContaining("contains your CV")
+				.hasMessageContaining("JOBHUNTR_APPLICATIONS_DIR");
+			builder.buildQueued(id); // logged, and nothing recorded inside the CV folder
+		}
+		assertThat(fingerprint(CVS)).isEqualTo(before);
+		assertThat(names(CVS)).containsExactlyInAnyOrder("backend.docx", "payments.docx", "snapshot.md");
+		assertThat(calls.get()).isZero();
+	}
+
+	@Test
+	void queuedBuildDoesNotOverwriteAPackMadeMeanwhile() throws Exception {
+		String id = add("Platform Engineer", "Example Corp");
+		Path folder = Path.of(json(packTools.prepareApplication(id, null, "My own note.")).get("folder").stringValue());
+		Map<String, String> before = fingerprint(folder);
+
+		// The worker reaching a job that prepare_application has just built: it checks again before writing.
+		builder.buildQueued(id);
+
+		assertThat(fingerprint(folder)).isEqualTo(before);
+		assertThat(Files.readString(folder.resolve("cover-note.md"))).isEqualTo("My own note.");
+	}
+
+	@Test
+	void failedRebuildLeavesThePreviousPackIntact() throws Exception {
+		String id = add("Platform Engineer", "Example Corp");
+		Path folder = Path.of(json(packTools.prepareApplication(id, null, null)).get("folder").stringValue());
+		String cv = "Alex Example CV - Platform Engineer.docx";
+		// Something in the folder the builder must refuse to write over: a link where the CV goes.
+		Files.delete(folder.resolve(cv));
+		Files.createSymbolicLink(folder.resolve(cv), CVS.resolve("snapshot.md"));
+		Map<String, String> before = fingerprint(folder);
+
+		CallToolResult r = packTools.prepareApplication(id, null, null);
+
+		assertError(r, "Refusing to write");
+		assertThat(fingerprint(folder)).isEqualTo(before);
+		assertThat(PackManifest.read(folder).orElseThrow().files()).contains("cover-note.md", "job.md");
+	}
+
+	@Test
+	void rebuildAfterACaseOnlyTitleChangeKeepsTheNewCv() throws Exception {
+		// On a case-insensitive disk (macOS) the old and new CV names are one file.
+		String id = add("Platform engineer", "Example Corp");
+		Path folder = builder.build(id, null, null).folder();
+		retitle(id, "Platform Engineer");
+
+		PackBuilder.Result r = builder.build(id, null, null);
+
+		assertThat(r.files()).contains("Alex Example CV - Platform Engineer.docx");
+		for (String f : PackManifest.read(folder).orElseThrow().files()) {
+			assertThat(folder.resolve(f)).as(f).isRegularFile();
+		}
+		assertThat(paragraphs(folder.resolve("Alex Example CV - Platform Engineer.docx")))
+			.anyMatch(t -> t.startsWith("Backend Engineer"));
+	}
+
+	@Test
+	void rebuildFailingPartWayLeavesThePreviousPackIntact() throws Exception {
+		String id = add("Platform Engineer", "Example Corp");
+		Path folder = builder.build(id, null, null).folder();
+		Files.writeString(folder.resolve("my-notes.txt"), "call on Monday");
+		Map<String, String> before = fingerprint(folder);
+		retitle(id, "Staff Engineer"); // a new CV name, so the CV moves in before the note
+		PackBuilder failing = builderFailingOn(PackBuilder.NOTE_FILE);
+
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> failing.build(id, "payments", null))
+			.isInstanceOf(PackBuilder.PackException.class)
+			.hasMessageContaining("previous pack was kept");
+
+		assertThat(fingerprint(folder)).isEqualTo(before);
+		assertThat(PackManifest.read(folder).orElseThrow().cvVariant()).isNotEqualTo("payments");
+		assertThat(names(ROOT)).containsExactly(folder.getFileName().toString()); // staging cleaned up
+	}
+
+	@Test
+	void firstBuildFailingPartWayLeavesNoHalfFolderAndIsRecorded() throws Exception {
+		String id = add("Platform Engineer", "Example Corp");
+
+		builderFailingOn(PackBuilder.NOTE_FILE).buildQueued(id);
+
+		Path folder = builder.existing(id).orElseThrow();
+		assertThat(names(folder)).containsExactlyInAnyOrder("job.md", "pack.json");
+		assertThat(PackManifest.read(folder).orElseThrow().warnings())
+			.anyMatch(w -> w.startsWith("The pack could not be built") && w.contains("prepare_application"));
+	}
+
+	@Test
+	void prepareApplicationDoesNotWaitForAQueuedBuild() throws Exception {
+		String queued = add("Platform Engineer", "Example Corp");
+		String asked = add("Data Engineer", "Example Corp");
+		java.util.concurrent.CountDownLatch inModel = new java.util.concurrent.CountDownLatch(1);
+		java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+		java.util.concurrent.atomic.AtomicBoolean first = new java.util.concurrent.atomic.AtomicBoolean(true);
+		PackDrafter slow = new PackDrafter((sys, user) -> {
+			if (first.compareAndSet(true, false)) {
+				inModel.countDown();
+				try {
+					release.await(30, java.util.concurrent.TimeUnit.SECONDS);
+				}
+				catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}
+			return GOOD;
+		}, "system", "test/model", new TruthCheck(new SkillNormaliser(new NormalisationProperties())));
+		PackBuilder shared = new PackBuilder(profiles, details, jdbc, slow, embedder::embed, noConverter(), ROOT);
+		Thread worker = new Thread(() -> shared.buildQueued(queued));
+		worker.start();
+		try {
+			assertThat(inModel.await(30, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+
+			// The queued build is waiting on its model call; an interactive build goes ahead regardless.
+			PackBuilder.Result r = shared.build(asked, null, "My own note.");
+
+			assertThat(r.coverNote()).isEqualTo("My own note.");
+			assertThat(worker.isAlive()).isTrue();
+		}
+		finally {
+			release.countDown();
+			worker.join(30_000);
+		}
+		assertThat(shared.existing(queued)).isPresent();
+	}
+
+	@Test
+	void applicationsFolderSpelledInAnotherCaseIsStillRefused() throws Exception {
+		Path upper = BASE.getParent().resolve(BASE.getFileName().toString().toUpperCase());
+		assumeTrue(Files.isDirectory(upper.resolve("cvs")), "the disk is case-sensitive");
+		PackBuilder.Originals originals = new PackBuilder.Originals(List.of(CVS.resolve("backend.docx")));
+
+		assertThat(originals.firstUnder(upper.resolve("cvs"))).isPresent();
+		assertThat(originals.firstUnder(upper)).isPresent();
+		assertThat(originals.firstUnder(ROOT)).isEmpty();
+	}
+
+	void retitle(String id, String title) {
+		jdbc.sql("update job_posting set title = :t where id = :id").param("t", title).param("id", id).update();
+	}
+
+	/** A builder whose first move of a file named {@code name} into a pack folder fails. */
+	PackBuilder builderFailingOn(String name) throws IOException {
+		PackBuilder b = new PackBuilder(profiles, details, jdbc, drafterReturning(GOOD), embedder::embed, noConverter(),
+				ROOT);
+		java.util.concurrent.atomic.AtomicBoolean armed = new java.util.concurrent.atomic.AtomicBoolean(true);
+		b.mover = (from, to) -> {
+			if (to.getFileName().toString().equals(name) && armed.getAndSet(false)) {
+				throw new IOException("No space left on device");
+			}
+			Files.move(from, to);
+		};
+		return b;
+	}
+
+	@Autowired
+	PackBuilder builder;
+
+	static PackDrafter drafterReturning(String answer) throws IOException {
+		return new PackDrafter((s, u) -> {
+			calls.incrementAndGet();
+			return answer;
+		}, "system", "test/model", new TruthCheck(new SkillNormaliser(new NormalisationProperties())));
+	}
+
+	static PdfRenderer noConverter() {
+		return new PdfRenderer(new PdfRenderer.Lookup(null, "No PDF was made: " + PdfRenderer.HOW_TO),
+				BASE.resolve("lo-profile"), Duration.ofSeconds(30));
+	}
+
+	@Test
 	void withLibreOfficeThePdfIsMadeAndTheOriginalsStayUntouched() throws Exception {
 		PdfRenderer real = new PdfRenderer((String) null, BASE.resolve("lo-profile"), Duration.ofSeconds(120));
 		assumeTrue(real.available(), "LibreOffice is not installed");
