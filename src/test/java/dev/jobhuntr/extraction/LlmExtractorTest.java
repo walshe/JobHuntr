@@ -87,7 +87,25 @@ class LlmExtractorTest {
 			.extract(doc);
 		assertThat(o.ok()).isFalse();
 		assertThat(o.retryable()).isTrue();
+		assertThat(o.settingsError()).isFalse();
 		assertThat(o.error()).contains("429");
+	}
+
+	@Test
+	void rejectedKeyIsASettingsErrorNotTemporary() throws Exception {
+		ChatModel expired = new ChatModel() {
+			@Override
+			public ChatResponse call(Prompt prompt) {
+				throw (RuntimeException) LlmFailureTest.status(401);
+			}
+		};
+		LlmExtractor.Outcome o = new LlmExtractor(ChatClient.builder(expired),
+				new ClassPathResource("prompts/extract-v4.st"), "test/model")
+			.extract(doc);
+		assertThat(o.ok()).isFalse();
+		assertThat(o.retryable()).isTrue(); // the document is kept for the run after the fix
+		assertThat(o.settingsError()).isTrue();
+		assertThat(o.error()).contains("OPENROUTER_API_KEY").doesNotContain("temporary");
 	}
 
 	@Test

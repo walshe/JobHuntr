@@ -86,7 +86,12 @@ public class ExtractionService implements RunStep {
 
 		NEW, UPDATED, SKIPPED, FAILED,
 		/** Temporary LLM failure (rate limit, 5xx, timeout): the document stays PENDING for the next run. */
-		DEFERRED
+		DEFERRED,
+		/**
+		 * A settings error (key, credits, model), or not tried because one was seen in this run: the
+		 * document stays PENDING, and the run reports the problem once per source (llm-key-errors D2).
+		 */
+		STOPPED
 
 	}
 
@@ -109,6 +114,10 @@ public class ExtractionService implements RunStep {
 			progress.accept(counts.source + ": " + NO_KEY + " (" + pending.size() + ")");
 			return List.of();
 		}
+		String stoppedBy = stoppedBy(runId);
+		if (stoppedBy != null) {
+			return List.of(stoppedMessage(stoppedBy, pending.size()));
+		}
 		try {
 			embedder.embed("warm-up"); // fail before paying for LLM calls if the local model can't load
 		}
@@ -118,12 +127,13 @@ public class ExtractionService implements RunStep {
 		}
 		progress.accept(counts.source + ": extracting " + pending.size());
 		AtomicInteger done = new AtomicInteger();
+		AtomicInteger stopped = new AtomicInteger();
 		List<String> problems = new ArrayList<>();
 		try (ExecutorService pool = Executors.newFixedThreadPool(concurrency)) {
 			List<Future<?>> futures = new ArrayList<>();
 			for (Pending p : pending) {
 				futures.add(pool.submit(() -> {
-					Result r = extractOne(p);
+					Result r = stoppedBy(runId) != null ? Result.STOPPED : extractOne(p, runId);
 					synchronized (counts) {
 						switch (r) {
 							case NEW -> {
@@ -132,6 +142,7 @@ public class ExtractionService implements RunStep {
 							}
 							case UPDATED -> counts.extracted++;
 							case FAILED, DEFERRED -> counts.failed++;
+							case STOPPED -> stopped.incrementAndGet();
 							case SKIPPED -> {
 							}
 						}
@@ -151,7 +162,24 @@ public class ExtractionService implements RunStep {
 				}
 			}
 		}
+		String stopReason = stoppedBy(runId);
+		if (stopReason != null && stopped.get() > 0) {
+			problems.add(stoppedMessage(stopReason, stopped.get()));
+		}
 		return problems;
+	}
+
+	/** The run stopped by a settings error, and its message; one at a time is enough (runs are serial). */
+	private volatile String[] stoppedRun;
+
+	private String stoppedBy(String runId) {
+		String[] s = stoppedRun;
+		return s != null && s[0].equals(runId) ? s[1] : null;
+	}
+
+	private static String stoppedMessage(String problem, int left) {
+		return "extraction stopped: " + problem + " " + left + (left == 1 ? " document stays" : " documents stay")
+				+ " PENDING for the next run.";
 	}
 
 	List<Pending> pending(String source) {
@@ -168,9 +196,26 @@ public class ExtractionService implements RunStep {
 	}
 
 	Result extractOne(Pending p) {
+		return extractOne(p, null);
+	}
+
+	Result extractOne(Pending p, String runId) {
 		String version = extractor.version();
 		try {
 			LlmExtractor.Outcome o = extractor.extract(p.doc());
+			if (!o.ok() && o.settingsError()) {
+				// Not temporary: nothing succeeds until the user changes the setting. Stop the run, keep the
+				// document for the run after the fix (llm-key-errors D2, D3).
+				jdbc.sql("update raw_document set error = :e where id = :id")
+					.param("e", o.error())
+					.param("id", p.id())
+					.update();
+				if (runId != null && stoppedBy(runId) == null) {
+					stoppedRun = new String[] { runId, o.error() };
+					log.warn("Extraction stopped for run {}: {}", runId, o.error());
+				}
+				return Result.STOPPED;
+			}
 			if (!o.ok() && o.retryable()) {
 				jdbc.sql("update raw_document set error = :e where id = :id")
 					.param("e", "temporary, will retry: " + o.error())

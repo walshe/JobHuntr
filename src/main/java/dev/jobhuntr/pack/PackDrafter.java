@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
+import dev.jobhuntr.extraction.LlmFailure;
 import dev.jobhuntr.normalise.SkillNormaliser;
 import dev.jobhuntr.profile.CandidateProfile;
 import dev.jobhuntr.profile.CvVariant;
@@ -363,9 +364,10 @@ public class PackDrafter {
 		return s == null ? "" : s;
 	}
 
+	/** The shared wording, so a key problem reads the same here as in extraction (llm-key-errors D4). */
 	private static String describe(RuntimeException e) {
-		String m = String.valueOf(e.getMessage());
-		return e.getClass().getSimpleName() + ": " + (m.length() <= 200 ? m : m.substring(0, 200) + "...");
+		LlmFailure f = LlmFailure.of(e);
+		return f.settings() ? f.message() : f.message().replaceFirst("^LLM call failed: ", "");
 	}
 
 }
