@@ -28,10 +28,10 @@ findings in `spike-notes.md` without personal content.
 
 ## 4. Drafting and the truthfulness check (design D6)
 
-- [ ] 4.1 Prompt `prompts/application-v1.st` and a `PackDrafter` returning `{role, cover_note}` (design D6a) through the existing OpenRouter chat client
-- [ ] 4.2 `TruthCheck`: canonical skills in the output must appear in the snapshot or profile; length limits. Retry once with the problems; then fall back to the original headline and no note. Tests with a stubbed model, including the Rust scenario
-- [ ] 4.3 Supplied notes: written as given, check reports warnings only
-- [ ] 4.4 Role length limit (no longer than the variant's original role) in the prompt and the check; on a failed layout check (3.7), redraft the role once, then keep the original headline
+- [x] 4.1 Prompt `prompts/application-v1.st` and a `PackDrafter` returning `{role, cover_note}` (design D6a) through the existing OpenRouter chat client
+- [x] 4.2 `TruthCheck`: canonical skills in the output must appear in the snapshot or profile; length limits. Retry once with the problems; then fall back to the original headline and no note. Tests with a stubbed model, including the Rust scenario
+- [x] 4.3 Supplied notes: written as given, check reports warnings only
+- [x] 4.4 Role length limit (no longer than the variant's original role) in the prompt and the check; on a failed layout check (3.7), redraft the role once, then keep the original headline
 
 ## 5. Wiring
 
