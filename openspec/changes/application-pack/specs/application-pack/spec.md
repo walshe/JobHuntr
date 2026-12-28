@@ -123,6 +123,17 @@ Before writing, the system SHALL check that every canonical skill (in the skill 
 - **WHEN** a supplied note mentions Rust and the user's material does not
 - **THEN** the note SHALL be written and the result SHALL include a warning naming Rust
 
+### Requirement: The user's CVs are only read
+The system SHALL NOT modify, move, rename, delete or create files next to the CV `.docx` files named in profile.yaml. A build SHALL read the chosen CV once, into a private copy, and SHALL do every edit and conversion on copies; the PDF converter SHALL only open files in a temporary folder of its own. Files SHALL be written only as plain file names directly inside the pack folder, and never onto a file that is (or links to) a configured CV, whatever pack.json lists.
+
+#### Scenario: Build and rebuild leave the CVs untouched
+- **WHEN** a pack is built on shortlisting and rebuilt twice with prepare_application, with LibreOffice installed
+- **THEN** each configured CV SHALL have the same bytes and modification time as before, and no new file SHALL appear in its folder
+
+#### Scenario: Edited pack.json
+- **WHEN** pack.json lists `../../cvs/backend.docx` or the absolute path of a configured CV, and prepare_application is called
+- **THEN** that file SHALL be left alone and the result SHALL include a warning naming it
+
 ### Requirement: Personal files stay private
 CV files, the profile snapshot and packs SHALL NOT be stored in the repository: the system SHALL only read CVs and the snapshot from the paths given in profile.yaml (itself gitignored), and the default pack root SHALL be outside the repository. Automated tests SHALL use a generated, fictional `.docx` and snapshot.
 

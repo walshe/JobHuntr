@@ -89,6 +89,14 @@ class McpScopeTest {
 	}
 
 	@Test
+	void readTokenCannotPrepareAnApplication() {
+		// mcp-surface spec scenario "prepare_application needs write".
+		connect("jobs:read");
+
+		assertRefused(call("prepare_application", Map.of("id", "jp_000001")), "jobs:write");
+	}
+
+	@Test
 	void triggerNeedsItsOwnScope() {
 		connect("jobs:read jobs:write");
 		long runsBefore = runs();
@@ -106,6 +114,7 @@ class McpScopeTest {
 		// Past the scope check, each tool answers about its arguments instead: no such job, no such source.
 		assertThat(text(call("set_job_status", Map.of("ids", List.of("jp_000001"), "status", "DISMISSED"))))
 			.doesNotContain("scope");
+		assertThat(text(call("prepare_application", Map.of("id", "jp_000001")))).doesNotContain("scope");
 		assertThat(text(call("refresh_sources", Map.of("sources", List.of("monster"))))).doesNotContain("scope")
 			.contains("monster");
 	}

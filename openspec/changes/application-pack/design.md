@@ -206,6 +206,21 @@ is not configured or cannot be read, packs are still built from `profile.yaml` a
 - *Alternative: fetch on every build.* Slower, and a site outage would break packs.
 - *Alternative: copy facts into `profile.yaml`.* YAML is a poor home for a page of prose.
 
+### D7a. The CVs are only read (added in task group 5, at the user's request)
+The CVs are the user's own documents, so the builder treats them like the snapshot: read-only, and
+guarded rather than merely not written:
+- A build copies the chosen `.docx` once into a hidden staging folder under the applications root
+  (`.build-*`) and does everything else on copies: the headline edit, both renders, the layout check.
+- `PdfRenderer` copies its input into its own temporary folder before LibreOffice opens it, because
+  LibreOffice can leave a lock or backup file next to the document it opens, and the unedited render
+  for the layout check would otherwise open the original where it lives.
+- Every write goes through one check: a plain file name, directly inside the pack folder, not a
+  symbolic link, and not the same file as any configured CV (compared by path and by real path).
+  pack.json's file list goes through the same check before a rebuild deletes anything, since it is a
+  file the user can edit; anything else it lists is left alone with a warning.
+- An integration test fingerprints the CV folder (bytes and modification times of every file, hidden
+  ones included) before and after a build and two rebuilds, with the real LibreOffice when installed.
+
 ### D8. Folder layout and naming
 Root: `JOBHUNTR_APPLICATIONS_DIR`, default `$HOME/JobHuntr/applications`. A leading `~` is expanded
 (the mcp-oauth run showed that an unexpanded `~` creates a folder literally named `~`). Folder:
@@ -236,6 +251,17 @@ still a profile error).
 Files are checked whenever the resource is read, so a CV that appears later needs no profile edit. Machine settings (applications folder, `soffice` path, on/off
 switch) go in environment variables, like the rest of JobHuntr's settings. Packs are off unless at
 least one CV variant is configured.
+
+### D9a. Queueing after the commit (task group 5)
+`set_job_status` queues builds after `JobStatusService.setStatus` returns, and that method commits
+before it returns, so a build cannot delay or roll back the change; this is the "after commit" the
+tasks asked for, without an event bus. `PackQueue` has one worker thread and remembers queued ids, so
+shortlisting twice before a build finishes queues it once. A queued build that fails (a CV not found,
+a headline missing from the `.docx`) still creates the folder with job.md and a pack.json whose
+warning says what to fix and to call `prepare_application`: otherwise the user would see the id in
+`packs_queued` and then nothing. A failed LLM call is not a failed build: the pack is written with the
+original headline and no note. When a note is supplied, the drafted role is still used and checked on
+its own, so a weak drafted note cannot take the role down with it.
 
 ### D10. `prepare_application` is a write-group tool
 It writes local files and calls the LLM, but fetches nothing from job sources, so it belongs with

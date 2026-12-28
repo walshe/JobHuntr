@@ -152,6 +152,14 @@ public class PackDrafter {
 
 	/** Drafts a role and note, retrying once on failed checks. */
 	public Draft draft(Input in) {
+		return draft(in, true);
+	}
+
+	/**
+	 * @param noteWanted false when the note is supplied (prepare_application): only the role is checked
+	 * and the drafted note is dropped
+	 */
+	public Draft draft(Input in, boolean noteWanted) {
 		List<String> warnings = new ArrayList<>();
 		String user = userMessage(in, in.maxRoleChars(), warnings);
 		List<String> problems = List.of();
@@ -169,14 +177,25 @@ public class PackDrafter {
 				return new Draft(null, null, attempt, warnings, PROMPT_VERSION, modelName);
 			}
 			Parsed p = parse(answer);
-			problems = p.problem() != null ? List.of(p.problem())
-					: check.check(p.role(), p.note(), in.maxRoleChars(), in.job().skills(), in.material());
+			if (p.problem() != null) {
+				problems = List.of(p.problem());
+			}
+			else if (noteWanted) {
+				problems = check.check(p.role(), p.note(), in.maxRoleChars(), in.job().skills(), in.material());
+			}
+			else {
+				problems = new ArrayList<>(TruthCheck.roleProblems(p.role(), in.maxRoleChars()));
+				problems.addAll(check.skillProblems(p.role(), null, in.job().skills(), in.material()));
+			}
 			if (problems.isEmpty()) {
-				return new Draft(p.role(), p.note(), attempt, warnings, PROMPT_VERSION, modelName);
+				return new Draft(p.role(), noteWanted ? p.note() : null, attempt, warnings, PROMPT_VERSION, modelName);
 			}
 		}
-		warnings.add("The drafted headline and cover note failed the checks twice, so the CV keeps its original "
-				+ "headline and no cover note was written: " + String.join("; ", problems) + ".");
+		warnings.add(noteWanted
+				? "The drafted headline and cover note failed the checks twice, so the CV keeps its original "
+						+ "headline and no cover note was written: " + String.join("; ", problems) + "."
+				: "The drafted role failed the checks twice, so the CV keeps its original headline: "
+						+ String.join("; ", problems) + ".");
 		return new Draft(null, null, 2, warnings, PROMPT_VERSION, modelName);
 	}
 
