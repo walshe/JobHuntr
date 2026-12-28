@@ -243,6 +243,24 @@ class IngestionRunServiceTest {
 	}
 
 	@Test
+	void stoppedExtractionIsShownButIsNotAFailedFetch() throws Exception {
+		// Nothing new to fetch, and extraction stopped on a bad key: the fetch itself worked.
+		String src = unique("stopped");
+		var factory = new org.springframework.beans.factory.support.StaticListableBeanFactory();
+		factory.addBean("stoppingStep", (RunStep) (runId, counts, progress) -> List
+			.of(RunStep.NOT_A_FETCH_PROBLEM + " OpenRouter rejected the API key. 3 documents stay PENDING."));
+		RunSummary s = new IngestionRunService(new SourceRegistry(List.of(fixed(src, 0))), store, runs,
+				factory.getBeanProvider(RunStep.class), Clock.systemUTC())
+			.start(Trigger.MANUAL, List.of())
+			.completion()
+			.get(30, TimeUnit.SECONDS);
+
+		assertThat(s.status()).isEqualTo(RunStatus.DONE);
+		assertThat(row(s, src).error()).startsWith("extraction stopped:").contains("API key");
+		assertThat(runs.lastSuccess(src)).as("the fetch counts as a success").isPresent();
+	}
+
+	@Test
 	void onlyRunsStartedBeforeBootAreMarkedFailed() {
 		Instant boot = Instant.now();
 		String old = runs.create(Trigger.MANUAL, boot.minusSeconds(60));

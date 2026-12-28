@@ -9,10 +9,12 @@ documents. The user has to read raw_document errors to find out that the key is 
 ## What Changes
 
 - LLM call failures are classified by HTTP status. **Settings errors** (401 bad or expired key, 402 no
-  credits, 403 key not allowed, 404 model not found) are told apart from **temporary** ones (429, 5xx,
-  timeouts and network errors, which are retried as now).
-- On the first settings error, extraction stops for the rest of the run. The run's errors get one line
-  naming the problem and the fix, for example: `extraction stopped: OpenRouter rejected the API key
+  credits) are told apart from **temporary** ones (everything else, retried as now). 403 and 404 stay
+  temporary: OpenRouter also returns them for a single request (moderation, no provider for it), and
+  one document must not stop every run.
+- On the first settings error, extraction stops for the rest of the run. The source's error in the run
+  (shown by `get_run` and `sources://status`) gets one line naming the problem and the fix; it does not
+  make the fetch count as failed, for example: `extraction stopped: OpenRouter rejected the API key
   (401: API key expired). Fix OPENROUTER_API_KEY in .env and restart JobHuntr; 37 documents stay
   PENDING.`
 - Affected documents stay PENDING (not FAILED), so the first run after the fix extracts them with no
@@ -32,8 +34,8 @@ documents. The user has to read raw_document errors to find out that the key is 
 - Checking the key at startup with a test call: it would cost a call on every start and still miss a
   key that expires while running.
 - Re-reading the key without a restart.
-- Treating other 4xx answers (400, 413, 422) differently: they are rare, may be caused by one document,
-  and stay "temporary, will retry" as now.
+- Treating other 4xx answers (400, 403, 404, 413, 422) differently: they may be caused by one document,
+  and stay "temporary, will retry" as now. An unknown model name comes back from OpenRouter as a 400.
 - Clearing the stale "temporary" errors already stored: they are replaced on the next attempt.
 
 ## Impact

@@ -15,15 +15,22 @@ on) calls that cannot succeed; keep documents ready for the run after the fix.
 ## Decisions
 
 ### D1. Classify by HTTP status, found on the exception or its causes
-401, 402, 403 and 404 are settings errors. The status comes from the nearest `OpenAIServiceException`
-in the cause chain, so a wrapper Spring AI adds does not hide it. Everything else stays temporary.
+401 and 402 are settings errors. The status comes from the nearest `OpenAIServiceException` in the
+cause chain, so a wrapper Spring AI adds does not hide it. Everything else stays temporary, including
+403 and 404: OpenRouter returns them for a single request too (input flagged by moderation, no
+provider able to take it), and since pending documents come up again first in every run, treating them
+as settings errors would let one document stop every run while telling the user to fix a key that
+works. (A wrong model name is a 400 on OpenRouter.)
 *Alternative:* matching the message text ("API key expired"): brittle and provider-specific.
 
 ### D2. Stop for the whole run, not just the source
 A settings error is not specific to a document or a source, so once one is seen, documents not yet
-started are skipped for every source in that run. Calls already in flight finish. The run's errors get
-one line per source that had documents left, naming the problem, the fix and how many documents stay
-PENDING. A run started after the fix extracts as normal.
+started are skipped for every source in that run. Calls already in flight finish. Each source that had
+documents left gets one line in its run error, naming the problem, the fix and how many documents stay
+PENDING. The line starts with `extraction stopped:` (`RunStep.NOT_A_FETCH_PROBLEM`), and when it is a
+source's only problem the fetch still counts as successful: the run is not marked FAILED for it, and
+the source's last successful fetch moves on, like the missing-key case. A run started after the fix
+extracts as normal.
 *Alternative:* stop per source only. Each later source would make one more failing call and repeat the
 same message.
 

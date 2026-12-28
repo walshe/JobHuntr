@@ -34,18 +34,17 @@ class LlmFailureTest {
 	}
 
 	@Test
-	void settingsErrorsNameTheirFix() {
-		assertThat(LlmFailure.of(status(402)).message()).contains("no credits", "openrouter.ai");
-		assertThat(LlmFailure.of(status(403)).message()).contains("OPENROUTER_API_KEY");
-		assertThat(LlmFailure.of(status(404)).message()).contains("model", "JOBHUNTR_EXTRACTION_MODEL");
-		for (int code : new int[] { 401, 402, 403, 404 }) {
-			assertThat(LlmFailure.of(status(code)).settings()).as("%d", code).isTrue();
-		}
+	void noCreditsIsASettingsErrorWithItsFix() {
+		LlmFailure f = LlmFailure.of(status(402));
+		assertThat(f.settings()).isTrue();
+		assertThat(f.message()).contains("no credits", "openrouter.ai");
 	}
 
 	@Test
 	void rateLimitsServerAndNetworkErrorsAreTemporary() {
-		for (int code : new int[] { 400, 408, 422, 429, 500, 502, 503 }) {
+		// 403 and 404 come back for one request (moderation, no provider for it), so one document must
+		// not stop every run.
+		for (int code : new int[] { 400, 403, 404, 408, 422, 429, 500, 502, 503 }) {
 			LlmFailure f = LlmFailure.of(status(code));
 			assertThat(f.settings()).as("%d", code).isFalse();
 			assertThat(f.message()).startsWith("LLM call failed: ");

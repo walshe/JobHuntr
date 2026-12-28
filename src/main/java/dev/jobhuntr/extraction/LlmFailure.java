@@ -7,10 +7,11 @@ import com.openai.errors.OpenAIServiceException;
  *
  * <p>
  * A <b>settings</b> error cannot succeed until the user changes something: a rejected or expired key
- * (401), no credits (402), a key not allowed to do this (403) or an unknown model (404). Anything else
- * (rate limits, server errors, timeouts, network trouble) is <b>temporary</b> and worth trying again in a
- * later run. The status comes from the nearest {@link OpenAIServiceException} in the cause chain, so a
- * wrapper does not hide it.
+ * (401) or no credits (402). Anything else is <b>temporary</b> and worth trying again in a later run:
+ * rate limits, server errors, timeouts and network trouble, but also 403 and 404, which OpenRouter
+ * returns for one request (flagged by moderation, no provider able to take it) as well as for a
+ * setting, so they must not stop a run (design D1). The status comes from the nearest
+ * {@link OpenAIServiceException} in the cause chain, so a wrapper does not hide it.
  *
  * @param settings whether this is a settings error
  * @param status the HTTP status, or 0 when there was none (network, timeout)
@@ -27,18 +28,13 @@ public record LlmFailure(boolean settings, int status, String message) {
 		String problem = switch (status) {
 			case 401 -> "OpenRouter rejected the API key";
 			case 402 -> "the OpenRouter account has no credits left";
-			case 403 -> "OpenRouter refused the request for this API key";
-			case 404 -> "OpenRouter does not know the model";
 			default -> null;
 		};
 		if (problem == null) {
 			return new LlmFailure(false, status, "LLM call failed: " + detail);
 		}
-		String fix = switch (status) {
-			case 402 -> "Add credits at openrouter.ai";
-			case 404 -> "Fix JOBHUNTR_EXTRACTION_MODEL in .env and restart JobHuntr";
-			default -> "Fix OPENROUTER_API_KEY in .env and restart JobHuntr";
-		};
+		String fix = status == 402 ? "Add credits at openrouter.ai"
+				: "Fix OPENROUTER_API_KEY in .env and restart JobHuntr";
 		return new LlmFailure(true, status, problem + " (" + detail + "). " + fix + ".");
 	}
 

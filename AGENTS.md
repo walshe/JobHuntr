@@ -62,8 +62,8 @@ Flow: propose → implement the tasks group by group, ticking checkboxes in `tas
 wrappers for these steps in `.claude/skills/` and `.claude/commands/opsx/`. Other tools can follow
 the same steps by hand or with the `openspec` CLI.
 
-**Current work in progress:** `llm-key-errors` (a rejected key, no credits or an unknown model stops
-extraction for the run with one clear message, instead of being filed as "temporary"; `LlmFailure`).
+**Current work in progress:** `llm-key-errors` (a rejected key or no credits stops extraction for the
+run with one clear message, instead of being filed as "temporary"; `LlmFailure`).
 Implemented on `fix/llm-key-errors`; archive once merged. The last finished change, `application-pack`
 (application packs on shortlisting: package `pack`, tool `prepare_application`), is archived. The user's CVs and profile
 snapshot are personal: they live outside the repo, and nothing from them may be committed. The app only

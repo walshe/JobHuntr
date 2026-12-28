@@ -178,7 +178,7 @@ public class ExtractionService implements RunStep {
 	}
 
 	private static String stoppedMessage(String problem, int left) {
-		return "extraction stopped: " + problem + " " + left + (left == 1 ? " document stays" : " documents stay")
+		return RunStep.NOT_A_FETCH_PROBLEM + " " + problem + " " + left + (left == 1 ? " document stays" : " documents stay")
 				+ " PENDING for the next run.";
 	}
 
