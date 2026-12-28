@@ -55,7 +55,10 @@ V2 only adds the columns and index.
 ## Risks / Trade-offs
 
 - A company that posts two different openings with the same title and engagement (for example two
-  identical contractor roles in two teams) becomes one job. The listings show both links, so the user
+  identical contractor roles in two teams) becomes one job. The same holds for a recruitment agency
+  posting under its own name for two clients: chosen on purpose (agency groups are 7 of 86 on the
+  current data, with 53-97% of their description words shared, and requiring the same text would drop
+  them all). The listings show both links, so the user
   can still see them; the status covers both.
 - Postings without a company and with slightly different descriptions stay apart, so a few duplicates
   remain.

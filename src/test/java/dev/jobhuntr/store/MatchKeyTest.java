@@ -36,6 +36,17 @@ class MatchKeyTest {
 	}
 
 	@Test
+	void onlyRealGenderMarkersAreRemoved() {
+		for (String marker : new String[] { "(m/w/d)", "(w/m/d)", "(d/m/w)", "(m/f/d)", "(f/m/d)", "(f/m/x)",
+				"(d/f/m)", "(h/f)", "(m/f)", "(m/w/x/d)", "( M / W / D )" }) {
+			assertThat(MatchKey.title("Test Engineer " + marker)).as(marker).isEqualTo("testengineer");
+		}
+		for (String abbreviation : new String[] { "(H/W)", "(S/W)", "(F/D)", "(D/X)", "(M/M)", "(W/F/H)" }) {
+			assertThat(MatchKey.title("Test Engineer " + abbreviation)).as(abbreviation).isNotEqualTo("testengineer");
+		}
+	}
+
+	@Test
 	void symbolsThatNameTechnologiesKeepJobsApart() {
 		String cSharp = MatchKey.of("Acme", "C# Developer", "CONTRACT", "x");
 		String cPlusPlus = MatchKey.of("Acme", "C++ Developer", "CONTRACT", "x");
@@ -48,12 +59,15 @@ class MatchKeyTest {
 	@Test
 	void placeholderCompaniesCountAsNoCompany() {
 		for (String placeholder : new String[] { "unknown", "N/A", "Confidential", "Confidential Healthcare AI Startup",
-				"Stealth", "stealth name", "Undisclosed" }) {
+				"Stealth", "stealth name", "Undisclosed", "Undisclosed Client", "Unknown Company", "Private Client",
+				"Our Client", "Not Specified", "Not Provided", "Unnamed", "Hidden" }) {
 			String a = MatchKey.of(placeholder, "Java Developer", "CONTRACT", "Client one: payments.");
 			String b = MatchKey.of(placeholder, "Java Developer", "CONTRACT", "Client two: trading.");
 			assertThat(a).as(placeholder).startsWith("d:").isNotEqualTo(b);
 		}
+		// Agencies count as companies (design D2: same agency, title and engagement is one job).
 		assertThat(MatchKey.of("Acme Recruitment Ltd", "Java Developer", "CONTRACT", "x")).startsWith("c:");
+		assertThat(MatchKey.of("Hidden Road", "Java Developer", "CONTRACT", "x")).startsWith("c:");
 	}
 
 	@Test
