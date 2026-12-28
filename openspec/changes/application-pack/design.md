@@ -159,6 +159,27 @@ On a failed check the call is retried once with the problems listed. If it fails
 the variant's original headline, the note is not written, and the result says why. This mirrors
 extraction's validate-and-retry (posting-extraction "Validation and retry").
 
+How the skill check reads text (`TruthCheck`, settled in task group 4):
+- The skills looked for are the alias table's canonical names and aliases plus the job's own canonical
+  skills, so a skill that is only in the posting (Rust) is still caught. A skill counts as supported
+  when any of its forms appears in the material, in any case.
+- A form must not sit inside a longer word: "java" is not found in "JavaScript", "c" not in "C++".
+- A few skills are also everyday words (go, rest, spring, elastic, node). In the drafted text they count
+  only in their technical spelling ("Go", "REST", "Spring", ...) and not at the start of a sentence, so
+  "happy to go through it" is not a claim to know Go. The material is matched leniently instead: a false
+  "supported" lets one sentence through, a false "unsupported" would drop a good note.
+- "The material" is the snapshot plus profile.yaml's core skills, notes, and the variants' headlines and
+  descriptions; `avoid` is left out, since listing a skill there is not a claim to have it.
+- The prompt asks for at most 100 words so that the 120-word check rarely fails. The posting and the
+  candidate's material are fenced as data, and the prompt says to ignore instructions inside them; the
+  check still guards against a posting that talks the model into a claim.
+- A failed LLM call is not retried (the SDK already retries transient HTTP errors): the CV keeps its
+  original headline, no note is written, and the warning says why.
+- After a failed layout check, the role is redrafted with one call that names the problem
+  (`PackDrafter.redraftRole`). The note from the first draft is kept. If the new role fails its
+  checks or is unchanged, the CV keeps its original headline.
+- A supplied note is checked the same way, and its problems are only warnings.
+
 - *Alternative: a second LLM call as a judge.* Catches more than skills (job titles, years), but costs
   a call and is itself unreliable. Deferred; the skill check covers the common case.
 

@@ -57,6 +57,19 @@ public class SkillNormaliser {
 		return List.copyOf(out);
 	}
 
+	/** Each canonical skill of the alias table with its forms (itself and its aliases), lowercase. */
+	public Map<String, Set<String>> vocabulary() {
+		Map<String, Set<String>> out = new java.util.TreeMap<>();
+		aliasToCanonical.forEach((form, canonical) -> out.computeIfAbsent(canonical, c -> new java.util.TreeSet<>()).add(form));
+		return out;
+	}
+
+	/** The canonical name of one skill: lowercase, trimmed, alias mapped. */
+	public String canonical(String skill) {
+		String k = key(skill);
+		return aliasToCanonical.getOrDefault(k, k);
+	}
+
 	private static String key(String s) {
 		return s.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
 	}

@@ -64,8 +64,8 @@ the same steps by hand or with the `openspec` CLI.
 **Current work in progress:** `application-pack` (when a job is shortlisted, a folder with the CV,
 its headline's role changed to suit the job, a short cover note and a copy of the posting). The spike
 (group 1) is done: headline found by its text, PDFs from LibreOffice headless, plus a layout check.
-Groups 2 (profile fields) and 3 (pack building blocks, package `pack`) are
-done. Resume at group 4 in `openspec/changes/application-pack/tasks.md`. The user's CVs and profile snapshot are personal: they
+Groups 2 (profile fields), 3 (pack building blocks, package `pack`) and 4 (drafting:
+`PackDrafter`, `TruthCheck`, prompt `application-v1`) are done. Resume at group 5 (wiring) in `openspec/changes/application-pack/tasks.md`. The user's CVs and profile snapshot are personal: they
 live outside the repo, and nothing from them may be committed (see `spike-notes.md`).
 
 ## Commands
