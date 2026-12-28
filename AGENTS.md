@@ -50,8 +50,9 @@ relevant spec before changing behaviour.**
   The others: `2026-12-14-get-run-live-progress`, `2026-12-17-rss-full-item-content`,
   `2026-12-17-wwr-location-and-unknown-enums`, `2026-12-18-agents-md-context` and
   `2026-12-26-mcp-oauth` (OAuth for `/mcp`; its `spike-notes.md` records what Claude Code and
-  `mcp-remote` actually do) and `2026-12-28-application-pack` (application packs; its `spike-notes.md`
-  covers the headline edit and LibreOffice PDFs). Code comments cite these as "design D<n>".
+  `mcp-remote` actually do) `2026-12-28-application-pack` (application packs; its `spike-notes.md`
+  covers the headline edit and LibreOffice PDFs) and `2026-12-28-llm-key-errors` (which LLM failures
+  stop a run). Code comments cite these as "design D<n>".
 - `openspec/config.yaml` has the project context and the authoring rules:
   - Proposals always include a Non-goals / Deferred section.
   - MCP tool requirements state parameters, defaults and return shape.
@@ -62,12 +63,11 @@ Flow: propose → implement the tasks group by group, ticking checkboxes in `tas
 wrappers for these steps in `.claude/skills/` and `.claude/commands/opsx/`. Other tools can follow
 the same steps by hand or with the `openspec` CLI.
 
-**Current work in progress:** `llm-key-errors` (a rejected key or no credits stops extraction for the
-run with one clear message, instead of being filed as "temporary"; `LlmFailure`).
-Implemented on `fix/llm-key-errors`; archive once merged. The last finished change, `application-pack`
-(application packs on shortlisting: package `pack`, tool `prepare_application`), is archived. The user's CVs and profile
-snapshot are personal: they live outside the repo, and nothing from them may be committed. The app only
-reads the CVs; never add code that writes next to them (design D7a of that change).
+**Current work in progress:** none. Recently archived: `application-pack` (application packs on
+shortlisting: package `pack`, tool `prepare_application`) and `llm-key-errors` (a rejected key or no
+credits stops extraction for the run with one clear message; `extraction/LlmFailure`). The user's CVs
+and profile snapshot are personal: they live outside the repo, and nothing from them may be committed.
+The app only reads the CVs; never add code that writes next to them (application-pack design D7a).
 
 ## Commands
 
