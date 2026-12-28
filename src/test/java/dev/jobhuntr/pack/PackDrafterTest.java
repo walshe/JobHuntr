@@ -87,6 +87,14 @@ class PackDrafterTest {
 		assertThat(d.coverNote()).isEqualTo("Hi,\n\nI have built payments systems in Java with Kafka.\n\nAlex Example");
 
 		assertThat(PackDrafter.signed("Hi,\n\nText.\n\nalex example\n", PROFILE)).isEqualTo("Hi,\n\nText.\n\nalex example\n");
+		// Already signed in another common form: never signed twice.
+		for (String signedOff : List.of("Hi,\n\nText.\n\nBest,\nAlex", "Hi,\n\nText.\n\n- Alex Example.",
+				"Hi,\n\nText.\n\nBest, Alex Example", "Hi,\n\nText.\n\nAlex Example\nalex@example.com")) {
+			assertThat(PackDrafter.signed(signedOff, PROFILE)).as(signedOff).isEqualTo(signedOff);
+		}
+		// A name inside a word, or only earlier in the body, does not count as a sign-off.
+		assertThat(PackDrafter.signed("Hi,\n\nI worked with Alexandra on payments.\n\nThanks for reading.\n\nMore text.", PROFILE))
+			.endsWith("\n\nAlex Example");
 		CandidateProfile unnamed = new CandidateProfile("IE", null, null, null, null, List.of("java"), null, null, null,
 				null, null);
 		assertThat(PackDrafter.signed("Hi,\n\nText.", unnamed)).isEqualTo("Hi,\n\nText.");

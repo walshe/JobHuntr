@@ -298,7 +298,9 @@ public class PackDrafter {
 
 	/**
 	 * The note ending with the candidate's name on its own line: the prompt asks for it, but a model may
-	 * leave it out. Unchanged when there is no name or the last line already is the name.
+	 * leave it out. Unchanged when there is no name, or when one of the last two non-blank lines already
+	 * names the candidate (the full name or the first name as a word, any case or punctuation), so a
+	 * sign-off such as "Best,\nAlex" or "- Alex Example." is never doubled.
 	 */
 	static String signed(String note, CandidateProfile profile) {
 		if (note == null || profile == null || profile.name() == null || profile.name().isBlank()) {
@@ -306,9 +308,15 @@ public class PackDrafter {
 		}
 		String name = profile.name().strip();
 		String body = note.stripTrailing();
-		String[] lines = body.split("\\R");
-		if (lines[lines.length - 1].strip().equalsIgnoreCase(name)) {
-			return note;
+		List<String> lines = body.lines().filter(l -> !l.isBlank()).toList();
+		String first = name.split("\\s+")[0];
+		java.util.regex.Pattern named = java.util.regex.Pattern.compile("(?<![\\p{L}\\p{N}])(?:"
+				+ java.util.regex.Pattern.quote(name) + "|" + java.util.regex.Pattern.quote(first) + ")(?![\\p{L}\\p{N}])",
+				java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+		for (int i = Math.max(0, lines.size() - 2); i < lines.size(); i++) {
+			if (named.matcher(lines.get(i)).find()) {
+				return note;
+			}
 		}
 		return body + "\n\n" + name;
 	}
