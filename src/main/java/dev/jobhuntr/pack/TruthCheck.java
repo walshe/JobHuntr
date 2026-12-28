@@ -24,9 +24,9 @@ import dev.jobhuntr.normalise.SkillNormaliser;
  * such as Rust that is only in the posting is still caught. Some skills are also everyday words: the
  * table's "go", "rest", "react", ... and any job-only skill made of plain words ("rust", "communication").
  * In the drafted text these count only when written with a capital ("Go", "REST", "Rust"), wherever they
- * appear, since a role or a list ("Stack: Go, Kafka") is where claims are made. Material is matched
- * leniently, in any case: a false "supported" lets a sentence through, while a false "unsupported" would
- * drop a good note.
+ * appear, since a role or a list ("Stack: Go, Kafka") is where claims are made. The same rule applies to
+ * the material, so "the rest of the team" there does not support REST. Otherwise the material is
+ * matched in any case.
  */
 public final class TruthCheck {
 
@@ -42,6 +42,20 @@ public final class TruthCheck {
 
 	private final Map<String, Set<String>> vocabulary;
 
+	/**
+	 * What may back up a claim: free text (the snapshot, the headlines), where everyday words need a
+	 * capital, and skills the user declared (profile.yaml {@code core_skills}), matched by canonical name
+	 * in any case.
+	 */
+	public record Material(String text, Collection<String> skills) {
+
+		public Material {
+			text = text == null ? "" : text;
+			skills = skills == null ? List.of() : List.copyOf(skills);
+		}
+
+	}
+
 	private final SkillNormaliser normaliser;
 
 	public TruthCheck(SkillNormaliser normaliser) {
@@ -51,7 +65,7 @@ public final class TruthCheck {
 
 	/** Problems with a drafted role and note; empty when both may be written. */
 	public List<String> check(String role, String note, int maxRoleChars, Collection<String> jobSkills,
-			String material) {
+			Material material) {
 		List<String> problems = new ArrayList<>(roleProblems(role, maxRoleChars));
 		problems.addAll(noteProblems(note));
 		problems.addAll(skillProblems(role, note, jobSkills, material));
@@ -97,7 +111,7 @@ public final class TruthCheck {
 	}
 
 	/** One problem per skill the role or note mentions that the material does not. */
-	public List<String> skillProblems(String role, String note, Collection<String> jobSkills, String material) {
+	public List<String> skillProblems(String role, String note, Collection<String> jobSkills, Material material) {
 		List<String> problems = new ArrayList<>();
 		for (String skill : unsupported(nz(role) + "\n" + nz(note), jobSkills, material)) {
 			problems.add("it mentions " + skill + ", which the CV snapshot and profile do not mention");
@@ -109,27 +123,26 @@ public final class TruthCheck {
 	 * Skills mentioned in {@code text} but not in {@code material}, each as written in the text (first
 	 * occurrence), in order of appearance.
 	 */
-	public List<String> unsupported(String text, Collection<String> jobSkills, String material) {
+	List<String> unsupported(String text, Collection<String> jobSkills, String material) {
+		return unsupported(text, jobSkills, new Material(material, List.of()));
+	}
+
+	public List<String> unsupported(String text, Collection<String> jobSkills, Material material) {
+		Set<String> declared = new java.util.HashSet<>();
+		material.skills().forEach(s -> declared.add(normaliser.canonical(s)));
 		Map<Integer, String> found = new java.util.TreeMap<>();
 		for (var e : forms(jobSkills).entrySet()) {
 			boolean jobOnly = !vocabulary.containsKey(e.getKey());
 			Integer at = null;
 			String as = null;
 			for (String form : e.getValue()) {
-				boolean capitalOnly = EVERYDAY.contains(form) || (jobOnly && PLAIN_WORDS.matcher(form).matches());
-				Matcher m = bounded(Pattern.quote(form)).matcher(text);
-				while (m.find()) {
-					if (capitalOnly && !Character.isUpperCase(m.group().charAt(0))) {
-						continue;
-					}
-					if (at == null || m.start() < at) {
-						at = m.start();
-						as = m.group();
-					}
-					break;
+				Matcher m = find(form, jobOnly, text);
+				if (m != null && (at == null || m.start() < at)) {
+					at = m.start();
+					as = m.group();
 				}
 			}
-			if (at != null && !supported(e.getValue(), material)) {
+			if (at != null && !declared.contains(e.getKey()) && !supported(e.getValue(), jobOnly, material.text())) {
 				found.put(at, as);
 			}
 		}
@@ -152,16 +165,32 @@ public final class TruthCheck {
 		return forms;
 	}
 
-	private static boolean supported(Set<String> forms, String material) {
-		if (material == null || material.isBlank()) {
+	/**
+	 * The same rule on both sides: an everyday word in the material ("the rest of the team") does not
+	 * support the skill (REST) any more than it would claim it in the note.
+	 */
+	private static boolean supported(Set<String> forms, boolean jobOnly, String material) {
+		if (material.isBlank()) {
 			return false;
 		}
 		for (String form : forms) {
-			if (bounded(Pattern.quote(form)).matcher(material).find()) {
+			if (find(form, jobOnly, material) != null) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/** The first mention of {@code form} in {@code text}, or null. */
+	private static Matcher find(String form, boolean jobOnly, String text) {
+		boolean capitalOnly = EVERYDAY.contains(form) || (jobOnly && PLAIN_WORDS.matcher(form).matches());
+		Matcher m = bounded(Pattern.quote(form)).matcher(text);
+		while (m.find()) {
+			if (!capitalOnly || Character.isUpperCase(m.group().charAt(0))) {
+				return m;
+			}
+		}
+		return null;
 	}
 
 	/**

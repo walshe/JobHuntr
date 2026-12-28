@@ -57,10 +57,27 @@ class TruthCheckTest {
 		// After a colon, at a paragraph start, at the start of a role.
 		assertThat(check.unsupported("My stack: Go, Kafka.", List.of(), "Kafka")).containsExactly("Go");
 		assertThat(check.unsupported("Hi,\n\nGo and Kafka daily.", List.of(), "Kafka")).containsExactly("Go");
-		assertThat(check.check("Go Backend Engineer", "Hi, I use Kafka.", 30, List.of("go"), "Kafka"))
+		assertThat(check.check("Go Backend Engineer", "Hi, I use Kafka.", 30, List.of("go"), new TruthCheck.Material("Kafka", null)))
 			.singleElement()
 			.asString()
 			.contains("Go");
+	}
+
+	@Test
+	void everydayWordInTheMaterialDoesNotSupportTheSkill() {
+		String material = "Handed over to the rest of the team before go-live; quick to react.";
+		assertThat(check.unsupported("Stack: Go, REST APIs and React.", List.of("go"), material))
+			.containsExactly("Go", "REST", "React");
+		assertThat(check.unsupported("Some Rust.", List.of("rust"), "a bit of rust on the gate")).containsExactly("Rust");
+		assertThat(check.unsupported("Stack: Go and REST.", List.of(), "Services in Go with REST APIs")).isEmpty();
+	}
+
+	@Test
+	void declaredSkillsCountInAnyCase() {
+		// core_skills in profile.yaml are lowercase and may be aliases ("golang" backs "Go").
+		var material = new TruthCheck.Material("", List.of("java", "golang", "rest"));
+		assertThat(check.unsupported("Java, Go and REST.", List.of("java"), material)).isEmpty();
+		assertThat(check.unsupported("Java and Rust.", List.of("java", "rust"), material)).containsExactly("Rust");
 	}
 
 	@Test
@@ -88,7 +105,7 @@ class TruthCheckTest {
 
 	@Test
 	void noMaterialMeansEveryMentionedSkillIsUnsupported() {
-		assertThat(check.unsupported("Java and Kafka.", List.of("java"), null)).containsExactly("Java", "Kafka");
+		assertThat(check.unsupported("Java and Kafka.", List.of("java"), (String) null)).containsExactly("Java", "Kafka");
 	}
 
 	@Test
@@ -112,7 +129,7 @@ class TruthCheckTest {
 
 	@Test
 	void roleIsCheckedForSkillsToo() {
-		assertThat(check.check("Rust Engineer", "Hi, I build payments systems in Java.", 20, List.of("rust"), MATERIAL))
+		assertThat(check.check("Rust Engineer", "Hi, I build payments systems in Java.", 20, List.of("rust"), new TruthCheck.Material(MATERIAL, List.of())))
 			.singleElement()
 			.asString()
 			.contains("Rust");

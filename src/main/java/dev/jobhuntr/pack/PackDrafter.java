@@ -62,27 +62,26 @@ public class PackDrafter {
 			return Math.min(TruthCheck.MAX_ROLE_CHARS, HeadlineEditor.role(headline).length());
 		}
 
-		/** Everything the candidate's facts may come from: the snapshot and profile.yaml. */
-		String material() {
+		/**
+		 * What may back up a claim: the snapshot, the core skills and the variants' headlines. The notes
+		 * and variant descriptions are left out, like {@code avoid}: they may name a skill the user lacks
+		 * ("learning Rust", "for Rust roles").
+		 */
+		TruthCheck.Material material() {
 			StringBuilder b = new StringBuilder();
 			if (snapshot != null) {
 				b.append(snapshot).append('\n');
 			}
+			List<String> skills = List.of();
 			if (profile != null) {
-				profile.coreSkills().forEach(s -> b.append(s).append('\n'));
-				if (profile.notes() != null) {
-					b.append(profile.notes()).append('\n');
-				}
+				skills = profile.coreSkills();
 				for (CvVariant v : profile.cvVariants().entries()) {
 					if (v.headline() != null) {
 						b.append(v.headline()).append('\n');
 					}
-					if (v.description() != null) {
-						b.append(v.description()).append('\n');
-					}
 				}
 			}
-			return b.toString();
+			return new TruthCheck.Material(b.toString(), skills);
 		}
 
 	}

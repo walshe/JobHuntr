@@ -170,11 +170,12 @@ How the skill check reads text (`TruthCheck`, settled in task group 4):
   "communication"). In the drafted text these count only when written with a capital ("Go", "REST",
   "Rust"), wherever they appear: "happy to go through it" or "clear communication" is not a claim, but
   "Stack: Go, Kafka" and a role starting "Go" are. A capitalised word at a sentence start ("Spring is
-  near") is a rare false alarm that costs a retry, which is the safer way to be wrong. The material is
-  matched leniently, in any case: a false "supported" lets one sentence through, a false
-  "unsupported" would drop a good note.
-- "The material" is the snapshot plus profile.yaml's core skills, notes, and the variants' headlines and
-  descriptions; `avoid` is left out, since listing a skill there is not a claim to have it.
+  near") is a rare false alarm that costs a retry, which is the safer way to be wrong. The same rule
+  applies to the material, so "the rest of the team" in the snapshot does not back a claim to REST.
+- What may back a claim is the snapshot, the variants' headlines and profile.yaml's `core_skills`. Core
+  skills are declarations, so they are matched by canonical name in any case ("golang" backs "Go").
+  The notes, the variant descriptions and `avoid` are left out: they may name a skill the user lacks
+  ("learning Rust", "for Rust roles"). The model still sees the notes.
 - The prompt asks for at most 100 words so that the 120-word check rarely fails. The posting and the
   candidate's material are fenced as data, and the prompt says to ignore instructions inside them; the
   check still guards against a posting that talks the model into a claim.

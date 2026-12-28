@@ -149,6 +149,17 @@ class PackDrafterTest {
 	}
 
 	@Test
+	void notesAndDescriptionsDoNotBackAClaim() {
+		CandidateProfile learning = new CandidateProfile("IE", null, null, null, null, List.of("java", "kafka"), null,
+				"Learning Rust; no commercial Rust yet.", "Alex Example", null, new CvVariants(
+						List.of(new CvVariant("backend", "/cv/backend.docx", HEADLINE, "For Rust roles")), List.of()));
+		PackDrafter.Draft d = drafter(RUST, RUST).draft(new PackDrafter.Input(JOB, HEADLINE, SNAPSHOT, learning));
+		assertThat(d.hasRole()).isFalse();
+		assertThat(d.warnings()).singleElement().asString().contains("Rust");
+		assertThat(users.get(0)).contains("Notes: Learning Rust"); // the model still sees the notes
+	}
+
+	@Test
 	void redraftAfterALayoutFailure() {
 		PackDrafter.Draft first = drafter(GOOD).draft(INPUT);
 		PackDrafter.Draft again = drafter("{\"role\": \"Backend Dev\", \"cover_note\": \"ignored\"}").redraftRole(INPUT,
