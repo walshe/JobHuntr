@@ -76,6 +76,23 @@ class VariantChooserTest {
 
 		assertThat(c.variant()).isEqualTo(AI);
 		assertThat(c.scores()).isEmpty();
+		assertThat(c.warning()).contains("no embedding");
+	}
+
+	@Test
+	void failingEmbedderStillHonoursARequestAndOtherwiseTakesTheFirst() {
+		VariantChooser broken = new VariantChooser(texts -> {
+			throw new IllegalStateException("model missing");
+		});
+		float[] posting = new float[] { 1f, 0f };
+
+		VariantChooser.Choice requested = broken.choose(List.of(AI, AGENTIC), posting, "agentic");
+		assertThat(requested.variant()).isEqualTo(AGENTIC);
+		assertThat(requested.scores()).isEmpty();
+
+		VariantChooser.Choice chosen = broken.choose(List.of(AI, AGENTIC), posting, null);
+		assertThat(chosen.variant()).isEqualTo(AI);
+		assertThat(chosen.warning()).contains("could not be compared").contains("first one was used");
 	}
 
 	@Test

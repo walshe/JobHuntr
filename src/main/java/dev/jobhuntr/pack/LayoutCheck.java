@@ -43,7 +43,9 @@ public final class LayoutCheck {
 			PDFTextStripper stripper = new PDFTextStripper();
 			stripper.setSortByPosition(true);
 			String wanted = squash(headline);
-			boolean oneLine = stripper.getText(doc).lines().map(LayoutCheck::squash).anyMatch(l -> l.contains(wanted));
+			// The headline is a paragraph of its own, so one extracted line must be exactly it. Containing it
+			// is not enough: a role-only headline can also appear inside an experience line.
+			boolean oneLine = stripper.getText(doc).lines().map(LayoutCheck::squash).anyMatch(wanted::equals);
 			List<String> problems = new ArrayList<>();
 			if (!oneLine) {
 				problems.add("the headline did not fit on one line");

@@ -193,6 +193,71 @@ class HeadlineEditorTest {
 	}
 
 	@Test
+	void specialCharactersInOtherRunsDontLinger() throws IOException {
+		Path cv = dir.resolve("cv.docx");
+		try (XWPFDocument doc = new XWPFDocument()) {
+			XWPFParagraph p = doc.createParagraph();
+			p.createRun().setText("Full");
+			p.createRun().getCTR().addNewNoBreakHyphen();
+			p.createRun().setText("Stack Engineer  |  Go");
+			save(doc, cv);
+		}
+		String configured;
+		try (XWPFDocument doc = open(cv)) {
+			configured = doc.getParagraphs().get(0).getText();
+		}
+
+		HeadlineEditor.edit(cv, dir.resolve("out.docx"), "backend", configured, "Platform Engineer");
+
+		try (XWPFDocument doc = open(dir.resolve("out.docx"))) {
+			XWPFParagraph p = doc.getParagraphs().get(0);
+			assertThat(p.getText()).isEqualTo("Platform Engineer  |  Go");
+			assertThat(p.getRuns()).singleElement();
+		}
+	}
+
+	@Test
+	void headlinePartlyInAContentControlIsRefused() throws IOException {
+		Path cv = dir.resolve("cv.docx");
+		try (XWPFDocument doc = new XWPFDocument()) {
+			XWPFParagraph p = doc.createParagraph();
+			p.createRun().setText("Software Engineer  ");
+			var sdt = p.getCTP().addNewSdt().addNewSdtContent().addNewR();
+			sdt.addNewT().setStringValue("|  Go");
+			save(doc, cv);
+		}
+		String configured;
+		try (XWPFDocument doc = open(cv)) {
+			configured = doc.getParagraphs().get(0).getText();
+		}
+		assertThat(configured).as("the content control is part of the paragraph's text").isEqualTo("Software Engineer  |  Go");
+
+		assertThatThrownBy(() -> HeadlineEditor.edit(cv, dir.resolve("out.docx"), "backend", configured, "AI Engineer"))
+			.hasMessageContaining("'backend'")
+			.hasMessageContaining("content control or field");
+		assertThat(dir.resolve("out.docx")).doesNotExist();
+	}
+
+	@Test
+	void leadingTabIsKept() throws IOException {
+		Path cv = dir.resolve("cv.docx");
+		try (XWPFDocument doc = new XWPFDocument()) {
+			XWPFRun run = doc.createParagraph().createRun();
+			run.addTab();
+			run.setText("Software Engineer  |  Go");
+			save(doc, cv);
+		}
+
+		String headline = HeadlineEditor.edit(cv, dir.resolve("out.docx"), "backend", "Software Engineer  |  Go",
+				"AI Engineer");
+
+		assertThat(headline).isEqualTo("AI Engineer  |  Go");
+		try (XWPFDocument doc = open(dir.resolve("out.docx"))) {
+			assertThat(doc.getParagraphs().get(0).getText()).isEqualTo("\tAI Engineer  |  Go");
+		}
+	}
+
+	@Test
 	void roleAndWithRole() {
 		assertThat(HeadlineEditor.role("Software Engineer  |  Go")).isEqualTo("Software Engineer");
 		assertThat(HeadlineEditor.role("Software Engineer")).isEqualTo("Software Engineer");

@@ -26,8 +26,9 @@ public final class VariantChooser {
 	 * @param variant the variant to use
 	 * @param scores cosine similarity per variant name, in profile order (empty when not computed)
 	 * @param requested whether the variant was asked for rather than chosen
+	 * @param warning why there are no scores, or null
 	 */
-	public record Choice(CvVariant variant, Map<String, Double> scores, boolean requested) {
+	public record Choice(CvVariant variant, Map<String, Double> scores, boolean requested, String warning) {
 
 		public Choice {
 			scores = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(scores));
@@ -47,13 +48,28 @@ public final class VariantChooser {
 		if (variants.isEmpty()) {
 			throw new IllegalArgumentException("No usable CV variant is configured.");
 		}
-		Map<String, Double> scores = posting == null ? Map.of() : scores(variants, posting);
+		Map<String, Double> scores = Map.of();
+		String warning = null;
+		if (posting != null) {
+			try {
+				scores = scores(variants, posting);
+			}
+			catch (RuntimeException e) {
+				// Scores only inform the choice; a failing embedder must not stop the build.
+				warning = "The CV variants could not be compared with the job (" + e.getClass().getSimpleName()
+						+ "), so the first one was used.";
+			}
+		}
+		else if (variants.size() > 1) {
+			warning = "The job has no embedding, so the first CV variant was used.";
+		}
+		Map<String, Double> finalScores = scores;
 		if (requested != null && !requested.isBlank()) {
 			String wanted = requested.strip().toLowerCase(Locale.ROOT);
 			return variants.stream()
 				.filter(v -> v.name() != null && v.name().toLowerCase(Locale.ROOT).equals(wanted))
 				.findFirst()
-				.map(v -> new Choice(v, scores, true))
+				.map(v -> new Choice(v, finalScores, true, null))
 				.orElseThrow(() -> new IllegalArgumentException("Unknown CV variant '" + requested.strip()
 						+ "'; usable variants: "
 						+ String.join(", ", variants.stream().map(v -> String.valueOf(v.name())).toList()) + "."));
@@ -69,7 +85,7 @@ public final class VariantChooser {
 				}
 			}
 		}
-		return new Choice(best, scores, false);
+		return new Choice(best, scores, false, warning);
 	}
 
 	private Map<String, Double> scores(List<CvVariant> variants, float[] posting) {

@@ -81,7 +81,17 @@ public final class HeadlineEditor {
 			}
 			String updated = withRole(found.get(0).getText(), role);
 			for (XWPFParagraph paragraph : found) {
-				replaceText(paragraph, withRole(paragraph.getText(), role));
+				String runsText = paragraph.getRuns().stream().map(XWPFRun::text).reduce("", String::concat);
+				if (!runsText.equals(paragraph.getText())) {
+					throw new IOException("CV variant '" + variant + "': the headline \"" + headline.strip()
+							+ "\" is partly inside a content control or field in " + source
+							+ ", which can't be edited safely. Make it plain text in the .docx.");
+				}
+				// Leading and trailing whitespace (a tab that aligns the line, say) stays as it was.
+				String text = paragraph.getText();
+				String lead = text.substring(0, text.length() - text.stripLeading().length());
+				String trail = text.substring(text.stripTrailing().length());
+				replaceText(paragraph, lead + withRole(text, role) + trail);
 			}
 			Files.createDirectories(target.toAbsolutePath().getParent());
 			try (OutputStream out = Files.newOutputStream(target)) {
@@ -156,8 +166,11 @@ public final class HeadlineEditor {
 		return run.getCTR().sizeOfTArray() > 0;
 	}
 
+	/** Holds anything that reads as part of the line: text, tabs, breaks, special hyphens, symbols. */
 	private static boolean isTextual(CTR r) {
-		return r.sizeOfTArray() > 0 || r.sizeOfTabArray() > 0 || r.sizeOfBrArray() > 0 || r.sizeOfCrArray() > 0;
+		return r.sizeOfTArray() > 0 || r.sizeOfTabArray() > 0 || r.sizeOfBrArray() > 0 || r.sizeOfCrArray() > 0
+				|| r.sizeOfNoBreakHyphenArray() > 0 || r.sizeOfSoftHyphenArray() > 0 || r.sizeOfSymArray() > 0
+				|| r.sizeOfPtabArray() > 0;
 	}
 
 	private static void clearText(CTR r) {
@@ -172,6 +185,18 @@ public final class HeadlineEditor {
 		}
 		while (r.sizeOfCrArray() > 0) {
 			r.removeCr(0);
+		}
+		while (r.sizeOfNoBreakHyphenArray() > 0) {
+			r.removeNoBreakHyphen(0);
+		}
+		while (r.sizeOfSoftHyphenArray() > 0) {
+			r.removeSoftHyphen(0);
+		}
+		while (r.sizeOfSymArray() > 0) {
+			r.removeSym(0);
+		}
+		while (r.sizeOfPtabArray() > 0) {
+			r.removePtab(0);
 		}
 	}
 

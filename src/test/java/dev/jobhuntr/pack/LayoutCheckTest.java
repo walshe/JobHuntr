@@ -48,6 +48,16 @@ class LayoutCheckTest {
 		assertThat(r.problems()).containsExactly("the headline did not fit on one line");
 	}
 
+	/** A role-only headline that wrapped must not be "found" inside another line, such as a job entry. */
+	@Test
+	void sameTextElsewhereDoesNotCountAsTheHeadline() throws IOException {
+		Path edited = pdf("edited.pdf", List.of(List.of("Alex Example", "Senior Software", "Engineer",
+				"Senior Software Engineer, Example Ltd 2019 - 2023")));
+		Path unedited = pdf("unedited.pdf", List.of(List.of("x")));
+
+		assertThat(LayoutCheck.check(edited, unedited, "Senior Software Engineer").headlineOnOneLine()).isFalse();
+	}
+
 	@Test
 	void extraPageFails() throws IOException {
 		Path edited = pdf("edited.pdf", List.of(List.of(HEADLINE), List.of("more"), List.of("spill")));
