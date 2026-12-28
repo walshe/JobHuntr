@@ -283,6 +283,26 @@ class PackIntegrationTest {
 		assertThat(calls.get()).isZero();
 	}
 
+	@Test
+	void variantWithoutANameMeansPacksOff() throws Exception {
+		// Queueing and building agree on what makes a variant usable, so nothing is queued only to fail.
+		Files.writeString(PROFILE, """
+				home_country: IE
+				core_skills: [java, kafka]
+				cv_variants:
+				  - docx: cvs/backend.docx
+				    headline: "%s"
+				""".formatted(FictionalCv.HEADLINE));
+		String id = add("Platform Engineer", "Example Corp");
+
+		JsonNode r = json(jobTools.setJobStatus(List.of(id), JobStatus.SHORTLISTED, null));
+		awaitIdle();
+
+		assertThat(strings(r.get("packs_queued"))).isEmpty();
+		assertThat(names(ROOT)).isEmpty();
+		assertThat(calls.get()).isZero();
+	}
+
 	// --- prepare_application -------------------------------------------------------------------------
 
 	@Test

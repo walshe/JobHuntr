@@ -205,6 +205,9 @@ class PackSettingsTest {
 
 		ProfileState noDocx = load("cv_variants: [{name: a, headline: H, description: d}]\n");
 		assertThat(noDocx.profile().packsEnabled()).as("a variant without a docx can't be used").isFalse();
+
+		ProfileState noName = load("cv_variants: [{docx: a.docx, headline: H, description: d}]\n");
+		assertThat(noName.profile().packsEnabled()).as("a variant without a name can't be used").isFalse();
 	}
 
 	@Test

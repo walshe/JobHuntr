@@ -109,7 +109,7 @@ public class PackBuilder {
 		return root;
 	}
 
-	/** Whether packs are on: the profile is valid and has a variant with both a docx and a headline. */
+	/** Whether packs are on: the profile is valid and has a {@linkplain CvVariant#usable() usable} variant. */
 	public boolean enabled() {
 		ProfileState state = profiles.current();
 		return state.ok() && state.profile().packsEnabled();
@@ -186,7 +186,7 @@ public class PackBuilder {
 		List<CvVariant> usable = profile.cvVariants()
 			.entries()
 			.stream()
-			.filter(v -> v.name() != null && v.docx() != null && v.headline() != null)
+			.filter(CvVariant::usable)
 			.toList();
 		if (usable.isEmpty()) {
 			throw new PackException("Application packs are off: add cv_variants to profile.yaml, each with a name, "
