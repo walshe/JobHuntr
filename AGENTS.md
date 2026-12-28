@@ -63,7 +63,9 @@ Flow: propose → implement the tasks group by group, ticking checkboxes in `tas
 wrappers for these steps in `.claude/skills/` and `.claude/commands/opsx/`. Other tools can follow
 the same steps by hand or with the `openspec` CLI.
 
-**Current work in progress:** none. Recently archived: `application-pack` (application packs on
+**Current work in progress:** `duplicate-postings` (the same job listed many times, e.g. once per city,
+is linked to one job: `duplicate_of`, `match_key`; search shows each job once with its listings, and the
+status is the job's). Proposal in `openspec/changes/duplicate-postings/`. Recently archived: `application-pack` (application packs on
 shortlisting: package `pack`, tool `prepare_application`) and `llm-key-errors` (a rejected key or no
 credits stops extraction for the run with one clear message; `extraction/LlmFailure`). The user's CVs
 and profile snapshot are personal: they live outside the repo, and nothing from them may be committed.
