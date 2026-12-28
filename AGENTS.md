@@ -50,7 +50,8 @@ relevant spec before changing behaviour.**
   The others: `2026-12-14-get-run-live-progress`, `2026-12-17-rss-full-item-content`,
   `2026-12-17-wwr-location-and-unknown-enums`, `2026-12-18-agents-md-context` and
   `2026-12-26-mcp-oauth` (OAuth for `/mcp`; its `spike-notes.md` records what Claude Code and
-  `mcp-remote` actually do). Code comments cite these as "design D<n>".
+  `mcp-remote` actually do) and `2026-12-28-application-pack` (application packs; its `spike-notes.md`
+  covers the headline edit and LibreOffice PDFs). Code comments cite these as "design D<n>".
 - `openspec/config.yaml` has the project context and the authoring rules:
   - Proposals always include a Non-goals / Deferred section.
   - MCP tool requirements state parameters, defaults and return shape.
@@ -61,15 +62,10 @@ Flow: propose → implement the tasks group by group, ticking checkboxes in `tas
 wrappers for these steps in `.claude/skills/` and `.claude/commands/opsx/`. Other tools can follow
 the same steps by hand or with the `openspec` CLI.
 
-**Current work in progress:** `application-pack` (when a job is shortlisted, a folder with the CV,
-its headline's role changed to suit the job, a short cover note and a copy of the posting). The spike
-(group 1) is done: headline found by its text, PDFs from LibreOffice headless, plus a layout check.
-Groups 2 (profile fields), 3 (pack building blocks, package `pack`), 4 (drafting:
-`PackDrafter`, `TruthCheck`, prompt `application-v1`) and 5 (wiring: `PackBuilder`, `PackQueue`, the
-`prepare_application` tool) are done, and so is group 6 (manual run on the user's real CVs, README "Application packs"). All
-tasks are ticked; next is archiving the change. See `openspec/changes/application-pack/tasks.md`. The user's CVs and profile snapshot are personal: they
-live outside the repo, and nothing from them may be committed (see `spike-notes.md`). The app only reads the
-CVs; never add code that writes next to them (design D7a).
+**Current work in progress:** none. The last change, `application-pack` (application packs on
+shortlisting: package `pack`, tool `prepare_application`), is archived. The user's CVs and profile
+snapshot are personal: they live outside the repo, and nothing from them may be committed. The app only
+reads the CVs; never add code that writes next to them (design D7a of that change).
 
 ## Commands
 
