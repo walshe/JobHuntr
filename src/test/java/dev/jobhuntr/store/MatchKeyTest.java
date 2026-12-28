@@ -30,6 +30,30 @@ class MatchKeyTest {
 			.isNotEqualTo(MatchKey.title("Full Stack Developer (Android/iOS)"));
 		// Only a leading tag is a category; the same word later in the title stays.
 		assertThat(MatchKey.title("Head of (IT)")).isEqualTo("headofit");
+		// Only source categories: seniority in brackets is part of the title.
+		assertThat(MatchKey.title("(Senior) Data Engineer")).isNotEqualTo(MatchKey.title("Data Engineer"));
+		assertThat(MatchKey.title("(Lead) Data Engineer")).isNotEqualTo(MatchKey.title("Data Engineer"));
+	}
+
+	@Test
+	void symbolsThatNameTechnologiesKeepJobsApart() {
+		String cSharp = MatchKey.of("Acme", "C# Developer", "CONTRACT", "x");
+		String cPlusPlus = MatchKey.of("Acme", "C++ Developer", "CONTRACT", "x");
+		String c = MatchKey.of("Acme", "C Developer", "CONTRACT", "x");
+		assertThat(cSharp).isNotEqualTo(cPlusPlus).isNotEqualTo(c);
+		assertThat(cPlusPlus).isNotEqualTo(c);
+		assertThat(MatchKey.of("Acme", "(IT) C# Developer (m/w/d)", "CONTRACT", "y")).isEqualTo(cSharp);
+	}
+
+	@Test
+	void placeholderCompaniesCountAsNoCompany() {
+		for (String placeholder : new String[] { "unknown", "N/A", "Confidential", "Confidential Healthcare AI Startup",
+				"Stealth", "stealth name", "Undisclosed" }) {
+			String a = MatchKey.of(placeholder, "Java Developer", "CONTRACT", "Client one: payments.");
+			String b = MatchKey.of(placeholder, "Java Developer", "CONTRACT", "Client two: trading.");
+			assertThat(a).as(placeholder).startsWith("d:").isNotEqualTo(b);
+		}
+		assertThat(MatchKey.of("Acme Recruitment Ltd", "Java Developer", "CONTRACT", "x")).startsWith("c:");
 	}
 
 	@Test
@@ -50,6 +74,13 @@ class MatchKeyTest {
 		assertThat(otherText).isNotEqualTo(a);
 		// Never the same key as a posting that has a company.
 		assertThat(MatchKey.of("Lab", "Research Assistant", "CONTRACT", "Join our lab in Berlin.")).startsWith("c:");
+	}
+
+	@Test
+	void noCompanyAndNoDescriptionNeverMatches() {
+		assertThat(MatchKey.of(null, "Software Engineer", "CONTRACT", null)).isNull();
+		assertThat(MatchKey.of("", "Software Engineer", "CONTRACT", "  \n ")).isNull();
+		assertThat(MatchKey.of("Confidential", "Software Engineer", "CONTRACT", "")).isNull();
 	}
 
 	@Test

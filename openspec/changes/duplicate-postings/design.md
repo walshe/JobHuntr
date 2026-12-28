@@ -25,9 +25,13 @@ collapsing only in search (status stays per copy, so reposts of a dismissed job 
 - with a company: `c:` + normalised company + `|` + normalised title + `|` + engagement;
 - without one: `d:` + normalised title + `|` + engagement + `|` + a hash of the normalised description.
 
-Normalising: lower case; a leading bracketed category tag ("(IT)", "(Engineering)") and gender markers
-("(m/w/d)", "(m/f/d)", "(f/m/x)", "(w/m/d)" and similar) removed; anything that is not a letter or
-digit removed. The key is indexed, so matching is one lookup. *Alternative:* computing it in SQL at
+Normalising: lower case; a leading source category tag from a fixed list ("(IT)", "(Engineering)", …,
+so "(Senior)" stays) and gender markers ("(m/w/d)", "(m/f/d)", "(f/m/x)", "(h/f)" and similar)
+removed; "#" and "+" turned into words (so C#, C++ and C differ); anything else that is not a letter or
+digit removed. A placeholder company ("unknown", "Confidential …", "Stealth …") counts as no company,
+and a posting with neither a company nor a description gets no key, so it never matches: its title
+alone cannot tell jobs apart. Wrongly merging two jobs hides one of them, so the rule errs towards
+keeping postings apart. The key is indexed, so matching is one lookup. *Alternative:* computing it in SQL at
 query time: the rule is easier to test in Java and the same code serves the migration.
 
 ### D3. Linking happens when a posting is written

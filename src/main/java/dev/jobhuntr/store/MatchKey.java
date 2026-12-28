@@ -13,14 +13,27 @@ import java.util.regex.Pattern;
  * <p>
  * With a company: {@code c:<company>|<title>|<engagement>}. Without one, the title alone cannot tell
  * different jobs apart, so the description must match too: {@code d:<title>|<engagement>|<hash>}.
- * Normalising ignores case, punctuation, a leading one-word category tag such as "(IT)" (a source's
- * category, not part of the title) and gender markers such as "(m/w/d)". Other bracketed text, such as
- * "(.NET/Azure)", is part of the title and kept.
+ * Normalising ignores case, punctuation, a leading source category tag such as "(IT)" (from a fixed
+ * list, so "(Senior)" stays) and gender markers such as "(m/w/d)". Other bracketed text, such as
+ * "(.NET/Azure)", is part of the title and kept, and symbols that tell technologies apart ("#" and "+",
+ * as in C#, C++) are kept as words. A placeholder company ("unknown", "Confidential …", "Stealth …")
+ * counts as no company, and a posting with neither a company nor a description never matches, since its
+ * title alone cannot tell jobs apart.
  */
 public final class MatchKey {
 
-	/** A leading one-word category tag: "(IT)", "(Engineering)". */
-	private static final Pattern CATEGORY = Pattern.compile("^\\s*\\(\\p{L}{2,20}\\)\\s*");
+	/**
+	 * A leading source category tag, as JobServe puts in front of titles: "(IT)", "(Engineering)". Only
+	 * these words, so a title starting "(Senior)" or "(Lead)" keeps them.
+	 */
+	private static final Pattern CATEGORY = Pattern.compile("(?i)^\\s*\\((?:it|engineering|science|logistics|finance|"
+			+ "construction|media|banking|telecoms?|telecommunications|energy|healthcare|sales|marketing|legal|"
+			+ "education|admin|accountancy|insurance|retail|hospitality|manufacturing|technical)\\)\\s*");
+
+	/** Company names that stand for "not disclosed": treated as no company. */
+	private static final Pattern PLACEHOLDER_COMPANY = Pattern
+		.compile("^(?:unknown|na|none|notstated|notdisclosed|undisclosed|tbc|tba|confidential.*|stealth.*|"
+				+ "anonymous.*|private|client)$");
 
 	/** A gender marker: two to four single letters separated by slashes, e.g. "(m/w/d)", "(h/f)". */
 	private static final Pattern GENDER = Pattern.compile("(?i)\\(\\s*[mwfdxh](\\s*/\\s*[mwfdxh]){1,3}\\s*\\)");
@@ -41,11 +54,20 @@ public final class MatchKey {
 			return null;
 		}
 		String e = engagement == null ? "" : engagement.toUpperCase(Locale.ROOT);
-		String c = plain(company);
+		String c = company(company);
 		if (!c.isEmpty()) {
 			return "c:" + c + "|" + t + "|" + e;
 		}
+		if (description == null || description.isBlank()) {
+			return null;
+		}
 		return "d:" + t + "|" + e + "|" + hash(description);
+	}
+
+	/** The company in plain form, or empty when it is missing or a placeholder. */
+	static String company(String company) {
+		String c = plain(company);
+		return PLACEHOLDER_COMPANY.matcher(c).matches() ? "" : c;
 	}
 
 	/** The title without its category tag and gender markers, in plain lower-case letters and digits. */
@@ -58,15 +80,16 @@ public final class MatchKey {
 		return plain(t);
 	}
 
-	/** Lower case, letters and digits only. */
+	/** Lower case, letters and digits only; "#" and "+" become words, so C#, C++ and C stay apart. */
 	static String plain(String s) {
 		if (s == null) {
 			return "";
 		}
-		return NOT_LETTER_OR_DIGIT.matcher(s.toLowerCase(Locale.ROOT)).replaceAll("");
+		String t = s.toLowerCase(Locale.ROOT).replace("#", " sharp ").replace("+", " plus ");
+		return NOT_LETTER_OR_DIGIT.matcher(t).replaceAll("");
 	}
 
-	/** A short hash of the description with case and whitespace ignored; empty text has its own hash. */
+	/** A short hash of the description with case and whitespace ignored. */
 	static String hash(String description) {
 		String d = description == null ? "" : SPACE.matcher(description.toLowerCase(Locale.ROOT)).replaceAll(" ").strip();
 		try {
