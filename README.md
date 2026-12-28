@@ -133,6 +133,8 @@ sequenceDiagram
 - **Docker** (Docker Desktop or similar) for Postgres + pgvector. The tests also use it, through Testcontainers.
 - **An OpenRouter API key** for extraction (<https://openrouter.ai/keys>).
 - **Node 18+** if you connect from Claude Desktop, which needs the `mcp-remote` bridge.
+- **LibreOffice** (optional) for the PDFs in [application packs](#application-packs-optional). Without
+  it, packs have the `.docx` only.
 
 [mise](https://mise.jdx.dev) users: `mise install` sets up Java 21 and Node 24 from `mise.toml`,
 and also loads `.env` into your shell.
@@ -316,7 +318,7 @@ Two pieces:
 | Scope | Allows |
 |---|---|
 | `jobs:read` | `search_jobs`, `get_job`, `get_run`, the resources and the prompt |
-| `jobs:write` | `set_job_status` |
+| `jobs:write` | `set_job_status`, `prepare_application` |
 | `jobs:trigger` | `refresh_sources` |
 
 A tool the token's scopes don't cover returns an error naming the missing scope. To add one later,
@@ -429,7 +431,8 @@ The decisions behind this, and the client quirks found along the way, are in
 | `get_run` | read | A run's status and per-source counts and errors |
 | `search_jobs` | read | Search by text, skills, engagement, work mode, eligibility country, minimum rate, status and recency. Defaults come from your profile and are echoed back in `applied_filters`. Paged with `next_cursor`. |
 | `get_job` | read | Every extracted field, the source links, the status history and the (truncated) description |
-| `set_job_status` | write | Set NEW / SHORTLISTED / APPLIED / IN_PROCESS / OFFER / REJECTED / DISMISSED on up to 50 ids, with an optional note |
+| `set_job_status` | write | Set NEW / SHORTLISTED / APPLIED / IN_PROCESS / OFFER / REJECTED / DISMISSED on up to 50 ids, with an optional note. Shortlisting queues an [application pack](#application-packs-optional) when packs are on (`packs_queued`). |
+| `prepare_application` | write | Build or rebuild a job's application pack now, optionally with another CV variant or your own cover note |
 
 Resources: `profile://me`, `sources://status`, `job://{id}`.
 
@@ -447,6 +450,68 @@ Remotive asks API users to fetch at most 4 times a day and to credit it as the s
 connector spaces its requests and skips Remotive if it was fetched in the last 5 hours. We Work
 Remotely, Jobicy and Himalayas ask for attribution too: every posting keeps its link back to the
 original listing.
+
+## Application packs (optional)
+
+When you shortlist a job, JobHuntr can prepare a folder for applying to it:
+
+- your CV with **only the role in its headline changed** to suit the job (the part before `|`; the
+  rest of the CV is untouched), as `.docx` and, with LibreOffice installed, as PDF:
+  `<name> CV - <job title>.docx` / `.pdf`;
+- `cover-note.md`: a short note (at most about 100 words) drafted by the LLM;
+- `job.md`: the posting as it was, and `pack.json`: what was built, why, and any warnings.
+
+Packs go under `~/JobHuntr/applications/<company>-<title>-<job id>/`. Each pack makes one paid
+OpenRouter call, occasionally two or three when a draft is retried.
+
+**Your CVs are only read, never changed.** JobHuntr works on a private copy, LibreOffice converts a
+private copy, and nothing is written next to your CVs. For the same reason the applications folder may
+not contain them.
+
+### Setup
+
+1. In `profile.yaml`, uncomment and fill in `name`, `cv_snapshot` and `cv_variants` (see
+   `profile.example.yaml`). Each variant has a `name`, the path to its `.docx`, the `headline` exactly
+   as it appears in that `.docx`, and a `description` of the roles it suits. Packs stay off until at
+   least one variant has a name, a docx and a headline; `profile://me` shows what's wrong.
+2. `cv_snapshot` points to a Markdown file of facts about you, for example a copy of your online CV.
+   You prepare it yourself; JobHuntr only reads it. Drafts may only state what it or the profile says.
+3. Optional, in `.env`: `JOBHUNTR_APPLICATIONS_DIR` for another folder, `JOBHUNTR_SOFFICE` if
+   LibreOffice isn't on the `PATH` or in `/Applications` (it is found there on macOS).
+
+Keep CVs, the snapshot and the packs outside the repo; none of them may be committed.
+
+### How it behaves
+
+- **Which CV:** the variant whose description is most similar to the posting (local embeddings, no
+  API call). `prepare_application` with `cv_variant` picks one by name.
+- **Layout:** the edited CV is rendered and compared with the unedited one. A role that makes the
+  headline wrap or adds a page is redrafted once, shorter, and otherwise dropped: the CV keeps its
+  original headline and `pack.json` says why.
+- **Your own note:** ask Claude to write the note and save it with `prepare_application` and
+  `cover_note`. It is written exactly as given and later rebuilds keep it; delete `cover-note.md` to
+  get a drafted one again.
+- **Rebuilds** replace the files the previous build made and keep anything else you put in the
+  folder. Shortlisting a job that already has a folder changes nothing.
+- **Failures** never affect the status change. A build that fails leaves a folder with `job.md` and a
+  `pack.json` saying what to fix; then call `prepare_application`. Builds still queued when the app
+  stops are queued again at the next start, for jobs shortlisted in the last 7 days
+  (`jobhuntr.packs.requeue-days`).
+
+### What the truthfulness check catches, and what it doesn't
+
+Drafts are checked before anything is written. A draft that fails is retried once with the problems
+named, and otherwise not used (original headline, no note).
+
+- **Caught:** a known skill (from the skill vocabulary in `normalise`) in the role or note that
+  neither the snapshot, the variants' headlines nor your core skills mention, for example "Kubernetes"
+  when you never list it. Everyday words that are also skills (Go, Spring, React, Node …) count only
+  when capitalised as a name. Also: a role over the length limit or containing `|`, and a note over
+  120 words.
+- **Not caught:** anything that isn't a known skill: invented employers, years of experience,
+  numbers, achievements or job titles. Read the note before you send it.
+- **Your own note** goes through the same check, but problems come back as warnings only: it is
+  written as given.
 
 ## Evals
 

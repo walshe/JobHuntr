@@ -5,6 +5,13 @@
 profile.yaml
 .claude/settings.local.json
 
+# Personal application files. They belong outside the repo (~/JobHuntr, see the README); these
+# patterns only guard against a copy landing here by mistake.
+*.docx
+*.pdf
+cv-snapshot*.md
+applications/
+
 # Build output
 target/
 build/

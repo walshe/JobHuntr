@@ -64,9 +64,10 @@ the same steps by hand or with the `openspec` CLI.
 **Current work in progress:** `application-pack` (when a job is shortlisted, a folder with the CV,
 its headline's role changed to suit the job, a short cover note and a copy of the posting). The spike
 (group 1) is done: headline found by its text, PDFs from LibreOffice headless, plus a layout check.
-Groups 2 (profile fields), 3 (pack building blocks, package `pack`) and 4 (drafting:
+Groups 2 (profile fields), 3 (pack building blocks, package `pack`), 4 (drafting:
 `PackDrafter`, `TruthCheck`, prompt `application-v1`) and 5 (wiring: `PackBuilder`, `PackQueue`, the
-`prepare_application` tool) are done. Resume at group 6 (manual run, docs) in `openspec/changes/application-pack/tasks.md`. The user's CVs and profile snapshot are personal: they
+`prepare_application` tool) are done, and so is group 6 (manual run on the user's real CVs, README "Application packs"). All
+tasks are ticked; next is archiving the change. See `openspec/changes/application-pack/tasks.md`. The user's CVs and profile snapshot are personal: they
 live outside the repo, and nothing from them may be committed (see `spike-notes.md`). The app only reads the
 CVs; never add code that writes next to them (design D7a).
 
@@ -115,6 +116,11 @@ The toolchain is pinned in `mise.toml` (Java 21, Node for `mcp-remote`).
 - New job sources implement `ingestion/SourceConnector` (discover, then fetch). Connectors know
   nothing about storage or extraction; the ingestion run stores raw documents and skips unchanged
   ones by content hash.
+- Application packs (package `pack`): settings `JOBHUNTR_APPLICATIONS_DIR` (default
+  `~/JobHuntr/applications`), `JOBHUNTR_SOFFICE` (LibreOffice, for PDFs) and
+  `jobhuntr.packs.requeue-days`; turned on by `cv_variants` in `profile.yaml`. Each pack is a paid
+  LLM call. Tests use a throwaway profile and applications folder (`src/test/resources/config/`), so
+  that no test builds a real pack: keep it that way.
 - Read the matching spec in `openspec/specs/` before changing behaviour, and update it through an
   OpenSpec change rather than editing it directly.
 
@@ -129,6 +135,8 @@ The toolchain is pinned in `mise.toml` (Java 21, Node for `mcp-remote`).
 
 - **Never commit** `.env`, `profile.yaml` (the personal candidate profile) or any feed URL that
   carries a token (e.g. JobServe RSS URLs). These are gitignored. Keep them that way.
+- **Never commit** the user's CVs, their profile snapshot (`cv_snapshot`) or application packs, nor
+  any wording from them. They live outside the repo; examples use fictional people ("Alex Example").
 - **Anonymise new test fixtures and eval data** before committing: no recruiter names, personal
   emails or phone numbers. Use the existing style: "Recruiter A", "Recruiter B", … and
   `example.com` addresses.
