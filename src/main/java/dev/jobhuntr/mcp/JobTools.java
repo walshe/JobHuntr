@@ -6,6 +6,7 @@ import dev.jobhuntr.domain.Engagement;
 import dev.jobhuntr.domain.JobStatus;
 import dev.jobhuntr.domain.WorkMode;
 import dev.jobhuntr.mcp.ToolGroup.Group;
+import dev.jobhuntr.pack.PackQueue;
 import dev.jobhuntr.store.JobStatusService;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import org.springframework.ai.mcp.annotation.McpTool;
@@ -26,6 +27,13 @@ public class JobTools {
 
 	private final JobStatusService statuses;
 
+	private final PackQueue packs;
+
+	/** set_job_status's result: the status outcome plus the pack builds it queued. */
+	public record StatusResult(List<String> updated, List<String> unchanged, List<String> notFound,
+			List<String> packsQueued) {
+	}
+
 	/**
 	 * Work modes a search may ask for. UNKNOWN is left out of the schema: unknown-mode postings are
 	 * controlled by include_unclear, and the server rejects it anyway.
@@ -38,10 +46,11 @@ public class JobTools {
 		}
 	}
 
-	public JobTools(SearchJobsService search, GetJobService jobs, JobStatusService statuses) {
+	public JobTools(SearchJobsService search, GetJobService jobs, JobStatusService statuses, PackQueue packs) {
 		this.search = search;
 		this.jobs = jobs;
 		this.statuses = statuses;
+		this.packs = packs;
 	}
 
 	@ToolGroup(Group.READ)
@@ -121,8 +130,11 @@ public class JobTools {
 			Set the status of one or more jobs: NEW (unreviewed), SHORTLISTED, APPLIED, IN_PROCESS, OFFER, \
 			REJECTED or DISMISSED. Any status can follow any other. Each real change is recorded in the \
 			job's history with the note; setting a job to the status it already has does nothing, so \
-			retrying a call is safe. Returns {updated, unchanged, not_found}; unknown ids don't stop the \
-			others.""",
+			retrying a call is safe. Returns {updated, unchanged, not_found, packs_queued}; unknown ids \
+			don't stop the others. Moving a job to SHORTLISTED also queues an application pack (CV with \
+			the headline suited to the job, cover note, job.md) when CV variants are set up in the \
+			profile and the job has no pack yet; packs_queued lists those jobs. The pack is built in the \
+			background; use prepare_application to rebuild one or to save your own cover note.""",
 			annotations = @McpAnnotations(readOnlyHint = false, idempotentHint = true, destructiveHint = false,
 					openWorldHint = false))
 	public CallToolResult setJobStatus(
@@ -139,7 +151,11 @@ public class JobTools {
 				throw new ToolInputException(
 						"status is required: NEW, SHORTLISTED, APPLIED, IN_PROCESS, OFFER, REJECTED or DISMISSED.");
 			}
-			return statuses.setStatus(ids.stream().map(i -> i == null ? null : i.strip()).toList(), status, note);
+			// setStatus commits before it returns, so a queued build never delays or undoes the change.
+			JobStatusService.StatusChange change = statuses
+				.setStatus(ids.stream().map(i -> i == null ? null : i.strip()).toList(), status, note);
+			List<String> queued = status == JobStatus.SHORTLISTED ? packs.queue(change.updated()) : List.of();
+			return new StatusResult(change.updated(), change.unchanged(), change.notFound(), queued);
 		});
 	}
 

@@ -19,6 +19,11 @@ public record CvVariant(String name, String docx, String headline, String descri
 		description = trimToNull(description);
 	}
 
+	/** Whether a pack can be built from it: it has a name to pick it by, a docx and a headline. */
+	public boolean usable() {
+		return name != null && docx != null && headline != null;
+	}
+
 	private static String trimToNull(String s) {
 		return s == null || s.isBlank() ? null : s.strip();
 	}

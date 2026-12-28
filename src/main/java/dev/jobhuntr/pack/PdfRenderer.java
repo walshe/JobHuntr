@@ -115,10 +115,14 @@ public final class PdfRenderer {
 				Files.createDirectories(profileDir);
 				work = Files.createTempDirectory(profileDir.toAbsolutePath().getParent(), ".pdf-");
 				Path log = work.resolve("soffice.log");
+				// LibreOffice opens a private copy, never the file where it lives: it may leave a lock or
+				// backup file next to what it opens, and the input may be the user's original CV.
+				Path in = Files.createDirectory(work.resolve("in")).resolve(docx.getFileName());
+				Files.copy(docx, in);
 				List<String> command = new ArrayList<>(List.of(lookup.soffice().toString(),
 						"-env:UserInstallation=" + profileDir.toAbsolutePath().toUri(), "--headless", "--norestore",
 						"--nologo", "--nodefault", "--nolockcheck", "--convert-to", "pdf", "--outdir",
-						work.toString(), docx.toAbsolutePath().toString()));
+						work.toString(), in.toString()));
 				process = new ProcessBuilder(command).redirectErrorStream(true)
 					.redirectOutput(log.toFile())
 					.start();

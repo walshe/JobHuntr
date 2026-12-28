@@ -87,7 +87,7 @@ public class JobhuntrResources {
 		if (!p.packsEnabled()) {
 			md.append(p.cvVariants().isEmpty()
 					? "Off: add `cv_variants` to the profile to prepare a CV and cover note when a job is shortlisted.\n"
-					: "Off: no CV variant has both a `docx` and a `headline`.\n");
+					: "Off: no CV variant has a `name`, a `docx` and a `headline`.\n");
 		}
 		if (p.cvSnapshot() != null) {
 			md.append("- **Profile snapshot:** ").append(shown(p.cvSnapshot(), s)).append('\n');

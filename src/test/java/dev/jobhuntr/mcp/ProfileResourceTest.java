@@ -72,7 +72,7 @@ class ProfileResourceTest {
 				  - {name: a, headline: H, description: d}
 				"""));
 
-		assertThat(md).contains("Off: no CV variant has both a `docx` and a `headline`")
+		assertThat(md).contains("Off: no CV variant has a `name`, a `docx` and a `headline`")
 			.contains("CV variant `a`:** (no docx)")
 			.contains("'a' has no docx path");
 	}

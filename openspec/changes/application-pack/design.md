@@ -206,6 +206,34 @@ is not configured or cannot be read, packs are still built from `profile.yaml` a
 - *Alternative: fetch on every build.* Slower, and a site outage would break packs.
 - *Alternative: copy facts into `profile.yaml`.* YAML is a poor home for a page of prose.
 
+### D7a. The CVs are only read (added in task group 5, at the user's request)
+The CVs are the user's own documents, so the builder treats them like the snapshot: read-only, and
+guarded rather than merely not written:
+- A build copies the chosen `.docx` once into a hidden staging folder under the applications root
+  (`.build-*`) and does everything else on copies: the headline edit, both renders, the layout check.
+- `PdfRenderer` copies its input into its own temporary folder before LibreOffice opens it, because
+  LibreOffice can leave a lock or backup file next to the document it opens, and the unedited render
+  for the layout check would otherwise open the original where it lives.
+- Every write goes through one check: a plain file name, directly inside the pack folder, not a
+  symbolic link, and not the same file as any configured CV (compared by path and by real path).
+  pack.json's file list goes through the same check before a rebuild deletes anything, since it is a
+  file the user can edit; anything else it lists is left alone with a warning.
+- The applications root must not contain a CV. Staging folders, LibreOffice's profile and its work
+  folders all go under the root, so a root that is the CV folder (or a parent of it) would put files
+  next to the CVs; such a build is refused with a message naming `JOBHUNTR_APPLICATIONS_DIR`. The
+  check compares paths as text and then as files (`isSameFile` on each folder above each CV), so a
+  root typed in another case on a case-insensitive disk (macOS) still matches.
+- Writing a pack is all or nothing. Every target is checked first; then every file the build will
+  replace or remove (the new names, pack.json, and the old generated files not regenerated) is moved
+  aside into the staging folder, the new files are moved in, and pack.json is written last. On any
+  failure the new files are taken out, the old ones are moved back and a folder this build created is
+  removed, so the previous pack (or no folder) is left exactly as it was. If an old file cannot be put
+  back, the staging folder is kept (with an index of where each file belongs) and the error names it. Setting files aside before
+  anything moves in also covers a case-insensitive disk, where an old name differing only in case
+  from a new one is the same file: deleting the old name afterwards would delete the new CV.
+- An integration test fingerprints the CV folder (bytes and modification times of every file, hidden
+  ones included) before and after a build and two rebuilds, with the real LibreOffice when installed.
+
 ### D8. Folder layout and naming
 Root: `JOBHUNTR_APPLICATIONS_DIR`, default `$HOME/JobHuntr/applications`. A leading `~` is expanded
 (the mcp-oauth run showed that an unexpanded `~` creates a folder literally named `~`). Folder:
@@ -223,7 +251,10 @@ Files:
   warnings. It lets a rebuild know which files it generated.
 
 `prepare_application` replaces the files listed in `pack.json` and leaves any other file the user
-added to the folder.
+added to the folder. One exception: a cover note the user supplied (`pack.json` `note_supplied`) is
+kept by rebuilds that supply none, so changing the variant never replaces or loses it; deleting
+cover-note.md asks for a drafted one again. CV file names are cut to 150 characters and 200 UTF-8
+bytes, so a long title in a multi-byte script still fits the 255-byte limit of most file systems.
 
 ### D9. Configuration split
 Personal details (name, snapshot path, CV variants) go in `profile.yaml`, which is already personal,
@@ -236,6 +267,29 @@ still a profile error).
 Files are checked whenever the resource is read, so a CV that appears later needs no profile edit. Machine settings (applications folder, `soffice` path, on/off
 switch) go in environment variables, like the rest of JobHuntr's settings. Packs are off unless at
 least one CV variant is configured.
+
+### D9a. Queueing after the commit (task group 5)
+`set_job_status` queues builds after `JobStatusService.setStatus` returns, and that method commits
+before it returns, so a build cannot delay or roll back the change; this is the "after commit" the
+tasks asked for, without an event bus. `PackQueue` has one worker thread and remembers queued ids, so
+shortlisting twice before a build finishes queues it once. A build drafts and renders in its own
+staging folder without holding a lock, so `prepare_application` never waits behind a queued build's LLM
+calls or LibreOffice runs; only writing into the pack folder takes a lock, and it is short. A queued
+build checks again for an existing folder when it takes that lock, so a pack made meanwhile by
+`prepare_application` (perhaps with the user's own note) is never overwritten; the failure record is
+written under that lock too, through the same write check, and is removed again if it cannot be
+written whole, so the job can still be queued. The queue lives in memory: at shutdown a build in progress
+is stopped and writes nothing (no pack, no failure record), and at start the jobs shortlisted in the last
+`jobhuntr.packs.requeue-days` days (default 7) without a pack folder are queued again, read from
+`job_status_event`. Older shortlistings, including those from before packs existed, are not queued:
+each build is a paid LLM call, and `prepare_application` builds any of them on request. Tests set the
+window to 0 and point the profile and applications folder at throwaway paths, so no test can build a
+real pack from the user's profile. A queued build that fails (a CV not found,
+a headline missing from the `.docx`) still creates the folder with job.md and a pack.json whose
+warning says what to fix and to call `prepare_application`: otherwise the user would see the id in
+`packs_queued` and then nothing. A failed LLM call is not a failed build: the pack is written with the
+original headline and no note. When a note is supplied, the drafted role is still used and checked on
+its own, so a weak drafted note cannot take the role down with it.
 
 ### D10. `prepare_application` is a write-group tool
 It writes local files and calls the LLM, but fetches nothing from job sources, so it belongs with

@@ -101,10 +101,23 @@ class PackFolderTest {
 	}
 
 	@Test
+	void longTitlesInMultiByteScriptsFitAFileName() {
+		String title = "高级平台工程师".repeat(15) + "😀"; // 105 CJK characters (3 bytes each), then 4 bytes
+		String base = PackFolder.cvBaseName("Alex Example", title);
+
+		assertThat((base + ".docx").getBytes(java.nio.charset.StandardCharsets.UTF_8).length).isLessThanOrEqualTo(255);
+		assertThat(base.getBytes(java.nio.charset.StandardCharsets.UTF_8).length)
+			.isLessThanOrEqualTo(PackFolder.MAX_FILE_BYTES);
+		assertThat(base).startsWith("Alex Example CV - 高级平台工程师");
+		assertThat(PackFolder.cutBytes("a😀", 3)).isEqualTo("a"); // never half a character
+		assertThat(PackFolder.cvBaseName("Alex Example", "Platform Engineer")).isEqualTo("Alex Example CV - Platform Engineer");
+	}
+
+	@Test
 	void manifestRoundTrips() throws IOException {
 		PackManifest m = new PackManifest("jp_7f3k2q", "agentic", false, Map.of("agentic", 0.61, "ai", 0.42),
 				"Platform Engineer  |  Payments", "application-v1", "example/model", Instant.parse("2026-12-27T10:00:00Z"),
-				PackFolder.generatedFiles("Alex Example CV - Engineer", true, true), List.of("No PDF was made"));
+				PackFolder.generatedFiles("Alex Example CV - Engineer", true, true), List.of("No PDF was made"), false);
 
 		m.write(dir.resolve("pack"));
 

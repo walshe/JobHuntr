@@ -32,7 +32,7 @@ public record CandidateProfile(String homeCountry, String timezone, Integer minR
 
 	/** Whether application packs are on: at least one CV variant with both a docx and a headline. */
 	public boolean packsEnabled() {
-		return cvVariants.entries().stream().anyMatch(v -> v.docx() != null && v.headline() != null);
+		return cvVariants.entries().stream().anyMatch(CvVariant::usable);
 	}
 
 }

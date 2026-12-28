@@ -160,7 +160,8 @@ class McpSurfaceTest {
 	void listsFiveToolsThreeResourcesAndThePrompt() {
 		List<Tool> tools = client.listTools().tools();
 		assertThat(tools).extracting(Tool::name)
-			.containsExactlyInAnyOrder("search_jobs", "get_job", "get_run", "set_job_status", "refresh_sources");
+			.containsExactlyInAnyOrder("search_jobs", "get_job", "get_run", "set_job_status", "refresh_sources",
+					"prepare_application");
 		Tool search = tool(tools, "search_jobs");
 		Tool setStatus = tool(tools, "set_job_status");
 		Tool refresh = tool(tools, "refresh_sources");
