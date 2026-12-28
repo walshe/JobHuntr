@@ -2,6 +2,8 @@ package dev.jobhuntr.store;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
 
 import dev.jobhuntr.embedding.LocalEmbedder;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -10,10 +12,17 @@ import org.springframework.stereotype.Repository;
 /**
  * Writes postings. A posting belongs to one raw document; re-extraction updates the extracted fields
  * but keeps the posting's id, status, status history, notes and first_seen_at (posting-extraction
- * spec, "Extraction versioning").
+ * spec, "Extraction versioning"). Each write also links the posting to the job it is a copy of, if any
+ * (duplicate-postings change, design D3).
  */
 @Repository
 public class PostingStore {
+
+	/**
+	 * Transaction-scoped advisory lock taken while linking, so two postings of one job written at the same
+	 * time (or a write during the startup backfill) cannot both become the job.
+	 */
+	static final long LINK_LOCK = 0x6a6f62_6475706cL;
 
 	private final JdbcClient jdbc;
 
@@ -29,7 +38,7 @@ public class PostingStore {
 	 */
 	public boolean upsert(long rawDocumentId, String source, String sourceRef, String url, NormalisedPosting p,
 			float[] embedding, String extractorVersion, Instant firstSeen, Instant lastSeen) {
-		return jdbc.sql("""
+		Written written = jdbc.sql("""
 				insert into job_posting (id, raw_document_id, source, source_ref, url, title, company, engagement,
 				  work_mode, rate_text, rate_min, rate_max, currency, rate_period, usd_day_est, rate_confidence,
 				  remote_scope, allowed_regions, tz_overlap, skills, summary, description, posted_at,
@@ -49,7 +58,7 @@ public class PostingStore {
 				  description = excluded.description, posted_at = excluded.posted_at,
 				  extraction_warnings = excluded.extraction_warnings,
 				  extractor_version = excluded.extractor_version, embedding = excluded.embedding
-				returning (xmax = 0) as inserted""")
+				returning id, (xmax = 0) as inserted""")
 			.param("id", JobIds.next())
 			.param("raw", rawDocumentId)
 			.param("source", source)
@@ -78,8 +87,77 @@ public class PostingStore {
 			.param("warnings", p.warnings().toArray(String[]::new))
 			.param("version", extractorVersion)
 			.param("embedding", LocalEmbedder.toPgVector(embedding))
-			.query(Boolean.class)
+			.query((rs, n) -> new Written(rs.getString("id"), rs.getBoolean("inserted")))
 			.single();
+		link(written.id(), keyOf(written.id(), p.company(), p.title(), p.engagement(), p.description()));
+		return written.inserted();
 	}
 
+	private record Written(String id, boolean inserted) {
+	}
+
+	/**
+	 * The stored match key: {@link MatchKey#of}, or, for a posting that must never match another, a key
+	 * of its own.
+	 */
+	static String keyOf(String id, String company, String title, String engagement, String description) {
+		String key = MatchKey.of(company, title, engagement, description);
+		return key != null ? key : "none:" + id;
+	}
+
+	/**
+	 * Links a just-written posting (design D3). Unchanged key: nothing to do. Otherwise the posting's new
+	 * group and the group it left are both regrouped, so its former copies are re-homed by their own key
+	 * and links stay one level deep.
+	 */
+	void link(String id, String key) {
+		lock();
+		List<String> found = jdbc.sql("select match_key from job_posting where id = :id")
+			.param("id", id)
+			.query((rs, n) -> rs.getString(1))
+			.list();
+		String current = found.isEmpty() ? null : found.getFirst();
+		if (key.equals(current)) {
+			return;
+		}
+		jdbc.sql("update job_posting set match_key = :key where id = :id").param("key", key).param("id", id).update();
+		regroup(key);
+		if (current != null) {
+			regroup(current);
+		}
+	}
+
+	/** Takes the linking lock for the rest of the transaction. */
+	void lock() {
+		jdbc.sql("select 1 from pg_advisory_xact_lock(:lock)").param("lock", LINK_LOCK).query(Integer.class).single();
+	}
+
+	/**
+	 * Makes one posting with this key the job and the others its copies; returns the number of copies.
+	 * The job is the one already triaged (status other than NEW, the most recent change winning),
+	 * otherwise the earliest first seen, so linking never hides a shortlisted or dismissed job behind a
+	 * NEW one.
+	 */
+	int regroup(String key) {
+		return jdbc.sql("""
+				with job as (
+				  select p.id from job_posting p
+				  where p.match_key = :key
+				  order by (p.status = 'NEW'),
+				    case when p.status <> 'NEW'
+				      then (select max(e.at) from job_status_event e where e.job_id = p.id) end desc nulls last,
+				    p.first_seen_at, p.id
+				  limit 1)
+				update job_posting p
+				set duplicate_of = nullif((select id from job), p.id)
+				where p.match_key = :key
+				returning p.duplicate_of""")
+			.param("key", key)
+			.query((rs, n) -> rs.getString(1))
+			.list()
+			.stream()
+			.filter(Objects::nonNull)
+			.mapToInt(x -> 1)
+			.sum();
+	}
 }
