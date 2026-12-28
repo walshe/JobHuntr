@@ -21,10 +21,12 @@ import dev.jobhuntr.normalise.SkillNormaliser;
  *
  * <p>
  * The skills looked for are the alias table's vocabulary plus the job's own canonical skills, so a skill
- * such as Rust that is only in the posting is still caught. A few skills are also everyday words ("go",
- * "rest", "spring", "elastic", "node"); in the drafted text these count only in their technical spelling
- * ("Go", "REST", ...) and not at the start of a sentence. Material is matched leniently, in any case: a
- * false "supported" lets a sentence through, while a false "unsupported" would drop a good note.
+ * such as Rust that is only in the posting is still caught. Some skills are also everyday words: the
+ * table's "go", "rest", "react", ... and any job-only skill made of plain words ("rust", "communication").
+ * In the drafted text these count only when written with a capital ("Go", "REST", "Rust"), wherever they
+ * appear, since a role or a list ("Stack: Go, Kafka") is where claims are made. Material is matched
+ * leniently, in any case: a false "supported" lets a sentence through, while a false "unsupported" would
+ * drop a good note.
  */
 public final class TruthCheck {
 
@@ -32,9 +34,11 @@ public final class TruthCheck {
 
 	public static final int MAX_NOTE_WORDS = 120;
 
-	/** Everyday words that are also skills, with the spelling that marks the skill. */
-	private static final Map<String, String> AMBIGUOUS = Map.of("go", "Go", "rest", "REST", "spring", "Spring",
-			"elastic", "Elastic", "node", "Node");
+	/** Forms in the alias table that are also everyday words: they count only when capitalised. */
+	private static final Set<String> EVERYDAY = Set.of("go", "rest", "spring", "elastic", "node", "react", "spark",
+			"rails", "ts", "tf", "py");
+
+	private static final Pattern PLAIN_WORDS = Pattern.compile("[a-z]+(?: [a-z]+)*");
 
 	private final Map<String, Set<String>> vocabulary;
 
@@ -107,14 +111,15 @@ public final class TruthCheck {
 	 */
 	public List<String> unsupported(String text, Collection<String> jobSkills, String material) {
 		Map<Integer, String> found = new java.util.TreeMap<>();
-		Map<String, Set<String>> forms = forms(jobSkills);
-		for (var e : forms.entrySet()) {
+		for (var e : forms(jobSkills).entrySet()) {
+			boolean jobOnly = !vocabulary.containsKey(e.getKey());
 			Integer at = null;
 			String as = null;
 			for (String form : e.getValue()) {
-				Matcher m = inText(form).matcher(text);
+				boolean capitalOnly = EVERYDAY.contains(form) || (jobOnly && PLAIN_WORDS.matcher(form).matches());
+				Matcher m = bounded(Pattern.quote(form)).matcher(text);
 				while (m.find()) {
-					if (AMBIGUOUS.containsKey(form) && atSentenceStart(text, m.start())) {
+					if (capitalOnly && !Character.isUpperCase(m.group().charAt(0))) {
 						continue;
 					}
 					if (at == null || m.start() < at) {
@@ -128,8 +133,7 @@ public final class TruthCheck {
 				found.put(at, as);
 			}
 		}
-		Set<String> out = new LinkedHashSet<>(found.values());
-		return List.copyOf(out);
+		return List.copyOf(new LinkedHashSet<>(found.values()));
 	}
 
 	private Map<String, Set<String>> forms(Collection<String> jobSkills) {
@@ -142,7 +146,7 @@ public final class TruthCheck {
 				}
 				String canonical = normaliser.canonical(s);
 				forms.computeIfAbsent(canonical, c -> new TreeSet<>(Set.of(c)))
-					.add(s.strip().toLowerCase(Locale.ROOT));
+					.add(s.strip().toLowerCase(Locale.ROOT).replaceAll("\\s+", " "));
 			}
 		}
 		return forms;
@@ -153,33 +157,20 @@ public final class TruthCheck {
 			return false;
 		}
 		for (String form : forms) {
-			if (bounded(Pattern.quote(form), true).matcher(material).find()) {
+			if (bounded(Pattern.quote(form)).matcher(material).find()) {
 				return true;
 			}
 		}
 		return false;
 	}
 
-	private static Pattern inText(String form) {
-		String spelled = AMBIGUOUS.get(form);
-		return spelled != null ? bounded(Pattern.quote(spelled), false) : bounded(Pattern.quote(form), true);
-	}
-
-	/** A form not inside a longer word: "java" does not match "javascript", "c" does not match "c++". */
-	private static Pattern bounded(String quoted, boolean ignoreCase) {
-		return Pattern.compile("(?<![\\p{L}\\p{N}_])" + quoted + "(?![\\p{L}\\p{N}_+#])",
-				ignoreCase ? Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE : 0);
-	}
-
-	/** Whether only whitespace separates {@code at} from the start of the text, a sentence or a list item. */
-	private static boolean atSentenceStart(String text, int at) {
-		int i = at - 1;
-		boolean newline = false;
-		while (i >= 0 && Character.isWhitespace(text.charAt(i))) {
-			newline |= text.charAt(i) == '\n';
-			i--;
-		}
-		return i < 0 || newline || ".!?:;-*•".indexOf(text.charAt(i)) >= 0;
+	/**
+	 * A form not inside a longer word or name: "java" is not in "javascript", "c" not in "c++", "js" not
+	 * in "node.js".
+	 */
+	private static Pattern bounded(String quoted) {
+		return Pattern.compile("(?<![\\p{L}\\p{N}_.])" + quoted + "(?![\\p{L}\\p{N}_+#])",
+				Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 	}
 
 	private static String nz(String s) {

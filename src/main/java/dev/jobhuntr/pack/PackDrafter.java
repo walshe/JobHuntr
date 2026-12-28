@@ -98,8 +98,14 @@ public class PackDrafter {
 			warnings = List.copyOf(warnings);
 		}
 
-		public boolean drafted() {
+		/** Whether the CV gets a new role; without one it keeps the variant's original headline. */
+		public boolean hasRole() {
 			return role != null;
+		}
+
+		/** Whether a cover note is to be written. Independent of {@link #hasRole()} after a redraft. */
+		public boolean hasNote() {
+			return coverNote != null;
 		}
 
 	}
@@ -148,7 +154,7 @@ public class PackDrafter {
 	/** Drafts a role and note, retrying once on failed checks. */
 	public Draft draft(Input in) {
 		List<String> warnings = new ArrayList<>();
-		String user = userMessage(in, warnings);
+		String user = userMessage(in, in.maxRoleChars(), warnings);
 		List<String> problems = List.of();
 		for (int attempt = 1; attempt <= 2; attempt++) {
 			String message = problems.isEmpty() ? user
@@ -180,10 +186,15 @@ public class PackDrafter {
 	 * previous note. If the new role fails its checks too, the draft keeps the original headline.
 	 */
 	public Draft redraftRole(Input in, Draft previous, String layoutProblem) {
+		if (!previous.hasRole()) {
+			return previous; // already the original headline: nothing to redraft
+		}
 		List<String> warnings = new ArrayList<>(previous.warnings());
-		String user = userMessage(in, new ArrayList<>()) + "\n\nThe role \"" + previous.role()
-				+ "\" did not fit the CV's layout: " + layoutProblem
-				+ ". Suggest a shorter role. Return only the JSON object; the cover note may stay as it was.";
+		// Shorter than the role that did not fit: an equally long role would likely fail the same way.
+		int limit = Math.min(in.maxRoleChars(), previous.role().strip().length() - 1);
+		String user = userMessage(in, limit, new ArrayList<>()) + "\n\nThe role \"" + data(previous.role())
+				+ "\" did not fit the CV's layout: " + layoutProblem + ". Suggest a shorter role, at most " + limit
+				+ " characters. Return only the JSON object; the cover note may stay as it was.";
 		int attempts = previous.attempts() + 1;
 		String answer;
 		try {
@@ -200,7 +211,7 @@ public class PackDrafter {
 			problems.add(p.problem());
 		}
 		else {
-			problems.addAll(TruthCheck.roleProblems(p.role(), in.maxRoleChars()));
+			problems.addAll(TruthCheck.roleProblems(p.role(), limit));
 			problems.addAll(check.skillProblems(p.role(), null, in.job().skills(), in.material()));
 			if (p.role() != null && p.role().strip().equalsIgnoreCase(previous.role().strip())) {
 				problems.add("the role was not changed");
@@ -229,19 +240,20 @@ public class PackDrafter {
 		return warnings;
 	}
 
-	String userMessage(Input in, List<String> warnings) {
+	String userMessage(Input in, int roleLimit, List<String> warnings) {
 		Job job = in.job();
 		StringBuilder b = new StringBuilder();
-		b.append("Job title: ").append(nz(job.title())).append('\n');
-		b.append("Company: ").append(nz(job.company())).append('\n');
-		b.append("Skills the job asks for: ").append(String.join(", ", job.skills())).append('\n');
-		b.append("Job description:\n<<<\n").append(cut(nz(job.description()), MAX_DESCRIPTION_CHARS)).append("\n>>>\n\n");
-		b.append("The CV's current headline: ").append(in.headline().strip()).append('\n');
-		b.append("Its role, to be replaced: ").append(HeadlineEditor.role(in.headline())).append('\n');
-		b.append("The new role must be at most ").append(in.maxRoleChars()).append(" characters.\n");
+		b.append("Job title: ").append(data(job.title())).append('\n');
+		b.append("Company: ").append(data(job.company())).append('\n');
+		b.append("Skills the job asks for: ").append(data(String.join(", ", job.skills()))).append('\n');
+		b.append("Job description:\n<<<\n").append(data(cut(nz(job.description()), MAX_DESCRIPTION_CHARS)))
+			.append("\n>>>\n\n");
+		b.append("The CV's current headline: ").append(data(in.headline().strip())).append('\n');
+		b.append("Its role, to be replaced: ").append(data(HeadlineEditor.role(in.headline()))).append('\n');
+		b.append("The new role must be at most ").append(roleLimit).append(" characters.\n");
 		CandidateProfile profile = in.profile();
 		if (profile != null && profile.name() != null) {
-			b.append("Candidate's name: ").append(profile.name()).append('\n');
+			b.append("Candidate's name: ").append(data(profile.name())).append('\n');
 		}
 		b.append("\nCandidate's material:\n<<<\n");
 		String snapshot = in.snapshot();
@@ -251,14 +263,14 @@ public class PackDrafter {
 			snapshot = snapshot.substring(0, MAX_SNAPSHOT_CHARS);
 		}
 		if (snapshot != null) {
-			b.append(snapshot.strip()).append("\n\n");
+			b.append(data(snapshot.strip())).append("\n\n");
 		}
 		if (profile != null) {
 			if (!profile.coreSkills().isEmpty()) {
-				b.append("Core skills: ").append(String.join(", ", profile.coreSkills())).append('\n');
+				b.append("Core skills: ").append(data(String.join(", ", profile.coreSkills()))).append('\n');
 			}
 			if (profile.notes() != null && !profile.notes().isBlank()) {
-				b.append("Notes: ").append(profile.notes().strip()).append('\n');
+				b.append("Notes: ").append(data(profile.notes().strip())).append('\n');
 			}
 		}
 		b.append(">>>");
@@ -292,6 +304,11 @@ public class PackDrafter {
 	private static String text(JsonNode root, String field) {
 		JsonNode v = root.get(field);
 		return v != null && v.isString() ? v.stringValue() : null;
+	}
+
+	/** Text placed in the prompt, unable to open or close a {@code <<< >>>} data fence. */
+	static String data(String s) {
+		return nz(s).replaceAll("<{3,}", "<<").replaceAll(">{3,}", ">>");
 	}
 
 	private static String cut(String s, int max) {

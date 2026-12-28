@@ -163,11 +163,16 @@ How the skill check reads text (`TruthCheck`, settled in task group 4):
 - The skills looked for are the alias table's canonical names and aliases plus the job's own canonical
   skills, so a skill that is only in the posting (Rust) is still caught. A skill counts as supported
   when any of its forms appears in the material, in any case.
-- A form must not sit inside a longer word: "java" is not found in "JavaScript", "c" not in "C++".
-- A few skills are also everyday words (go, rest, spring, elastic, node). In the drafted text they count
-  only in their technical spelling ("Go", "REST", "Spring", ...) and not at the start of a sentence, so
-  "happy to go through it" is not a claim to know Go. The material is matched leniently instead: a false
-  "supported" lets one sentence through, a false "unsupported" would drop a good note.
+- A form must not sit inside a longer word or dotted name: "java" is not found in "JavaScript", "c" not
+  in "C++", "js" not in "Node.js".
+- Some skills are also everyday words: the table's go, rest, spring, elastic, node, react, spark, rails,
+  ts, tf and py, and any skill that is only in the job and made of plain words ("rust",
+  "communication"). In the drafted text these count only when written with a capital ("Go", "REST",
+  "Rust"), wherever they appear: "happy to go through it" or "clear communication" is not a claim, but
+  "Stack: Go, Kafka" and a role starting "Go" are. A capitalised word at a sentence start ("Spring is
+  near") is a rare false alarm that costs a retry, which is the safer way to be wrong. The material is
+  matched leniently, in any case: a false "supported" lets one sentence through, a false
+  "unsupported" would drop a good note.
 - "The material" is the snapshot plus profile.yaml's core skills, notes, and the variants' headlines and
   descriptions; `avoid` is left out, since listing a skill there is not a claim to have it.
 - The prompt asks for at most 100 words so that the 120-word check rarely fails. The posting and the
@@ -176,8 +181,11 @@ How the skill check reads text (`TruthCheck`, settled in task group 4):
 - A failed LLM call is not retried (the SDK already retries transient HTTP errors): the CV keeps its
   original headline, no note is written, and the warning says why.
 - After a failed layout check, the role is redrafted with one call that names the problem
-  (`PackDrafter.redraftRole`). The note from the first draft is kept. If the new role fails its
-  checks or is unchanged, the CV keeps its original headline.
+  (`PackDrafter.redraftRole`). The new role must be shorter than the one that did not fit. The note
+  from the first draft is kept, so a draft can have a note without a new role (`hasRole`, `hasNote`).
+  If the new role fails its checks or is unchanged, the CV keeps its original headline.
+- Text placed in the prompt cannot open or close the `<<<` `>>>` data fence: runs of three or more
+  `<` or `>` are shortened.
 - A supplied note is checked the same way, and its problems are only warnings.
 
 - *Alternative: a second LLM call as a judge.* Catches more than skills (job titles, years), but costs

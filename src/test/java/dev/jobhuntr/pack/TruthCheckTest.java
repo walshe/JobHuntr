@@ -40,8 +40,33 @@ class TruthCheckTest {
 
 	@Test
 	void everydayWordsAreNotSkills() {
-		String note = "I would love to go through it. Happy to rest my case: spring is near. Go ahead!";
+		String note = "I would love to go through it, rest my case and react quickly; spring is near.";
 		assertThat(check.unsupported(note, List.of("go"), "no skills here")).isEmpty();
+	}
+
+	@Test
+	void plainWordJobSkillsCountOnlyCapitalised() {
+		// "communication" is a job skill but not a claim when used as a word; "Rust" written as a name is.
+		String note = "Clear communication with the team, and years of Rust.";
+		assertThat(check.unsupported(note, List.of("communication", "rust"), MATERIAL)).containsExactly("Rust");
+		assertThat(check.unsupported("Some rust on my bike.", List.of("rust"), MATERIAL)).isEmpty();
+	}
+
+	@Test
+	void capitalisedEverydayWordCountsAnywhere() {
+		// After a colon, at a paragraph start, at the start of a role.
+		assertThat(check.unsupported("My stack: Go, Kafka.", List.of(), "Kafka")).containsExactly("Go");
+		assertThat(check.unsupported("Hi,\n\nGo and Kafka daily.", List.of(), "Kafka")).containsExactly("Go");
+		assertThat(check.check("Go Backend Engineer", "Hi, I use Kafka.", 30, List.of("go"), "Kafka"))
+			.singleElement()
+			.asString()
+			.contains("Go");
+	}
+
+	@Test
+	void aliasInsideADottedNameDoesNotCount() {
+		// "js" (javascript) is not mentioned by "Node.js".
+		assertThat(check.unsupported("I have built Node.js services.", List.of(), "Node and TypeScript")).isEmpty();
 	}
 
 	@Test
