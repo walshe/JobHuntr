@@ -115,9 +115,23 @@ public class PackBuilder {
 		return state.ok() && state.profile().packsEnabled();
 	}
 
-	/** The job's pack folder, if it has one; a copy's id finds its job's folder. */
+	/**
+	 * The job's pack folder, if it has one; a copy's id finds its job's folder. A pack built before its
+	 * posting was linked is named after that posting, so the job's other postings are tried too.
+	 */
 	public Optional<Path> existing(String jobId) {
-		return PackFolder.find(root, jobOf(jobId));
+		String job = jobOf(jobId);
+		Optional<Path> found = PackFolder.find(root, job);
+		if (found.isPresent() || job == null || !JobIds.isValid(job)) {
+			return found;
+		}
+		for (String posting : details.postingsOf(job)) {
+			found = PackFolder.find(root, posting);
+			if (found.isPresent()) {
+				return found;
+			}
+		}
+		return Optional.empty();
 	}
 
 	/** The job a posting id stands for (a copy's id gives its job; duplicate-postings design D4). */

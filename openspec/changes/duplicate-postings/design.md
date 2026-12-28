@@ -49,7 +49,13 @@ never hides a shortlisted or dismissed job behind a NEW one. A transaction advis
 linking, so two copies written at once cannot both become the job.
 
 ### D4. Status lives on the job; copy ids resolve
-`search_jobs` filters `duplicate_of is null`. `listings` = 1 + number of copies. `get_job`,
+`search_jobs` filters `duplicate_of is null`. Filters and the row use the job's own fields: a copy
+extracted differently (another region list, say) does not make its job match. Copies always carry their
+job's status: `set_job_status` sets it on the job and its copies (events on the job only) and linking
+gives a new copy its job's status, so an old status of a copy can never take over its job. Status
+changes take the linking lock. A posting whose source stops describing a job leaves its group (a key of
+its own), so its live copies get a new job instead of disappearing. Packs are found under any posting
+of the job, since a pack built before linking is named after its posting. `listings` = 1 + number of copies. `get_job`,
 `set_job_status` and `prepare_application` first resolve a copy's id to its job, act on the job and
 report the id as the caller gave it (so a batch result still lines up with its input). A copy keeps
 whatever status it had when linked, but it is never shown or used.

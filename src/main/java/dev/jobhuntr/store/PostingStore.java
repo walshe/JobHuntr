@@ -127,16 +127,41 @@ public class PostingStore {
 		}
 	}
 
+	/**
+	 * Takes a posting out of its group when its source no longer describes a job (it gets a key of its
+	 * own), so the group's next posting becomes the job and its live listings stay visible.
+	 */
+	public void unlinkNotAJob(long rawDocumentId) {
+		lock();
+		List<String[]> found = jdbc.sql("select id, match_key from job_posting where raw_document_id = :raw")
+			.param("raw", rawDocumentId)
+			.query((rs, n) -> new String[] { rs.getString(1), rs.getString(2) })
+			.list();
+		if (found.isEmpty()) {
+			return;
+		}
+		String id = found.getFirst()[0];
+		String old = found.getFirst()[1];
+		jdbc.sql("update job_posting set match_key = :key, duplicate_of = null where id = :id")
+			.param("key", "none:" + id)
+			.param("id", id)
+			.update();
+		if (old != null && !old.equals("none:" + id)) {
+			regroup(old);
+		}
+	}
+
 	/** Takes the linking lock for the rest of the transaction. */
-	void lock() {
+	public void lock() {
 		jdbc.sql("select 1 from pg_advisory_xact_lock(:lock)").param("lock", LINK_LOCK).query(Integer.class).single();
 	}
 
 	/**
-	 * Makes one posting with this key the job and the others its copies; returns the number of copies.
-	 * The job is the one already triaged (status other than NEW, the most recent change winning),
-	 * otherwise the earliest first seen, so linking never hides a shortlisted or dismissed job behind a
-	 * NEW one.
+	 * Makes one posting with this key the job and the others its copies, which take the job's status;
+	 * returns the number of copies. The job is the one already triaged (status other than NEW, the most
+	 * recent change winning), so linking never hides a shortlisted or dismissed job behind a NEW one;
+	 * otherwise the current job stays the job, and failing that the earliest first seen. Copies always
+	 * carry their job's status (see {@link JobStatusService}), so an old status of a copy never takes over.
 	 */
 	int regroup(String key) {
 		return jdbc.sql("""
@@ -146,10 +171,11 @@ public class PostingStore {
 				  order by (p.status = 'NEW'),
 				    case when p.status <> 'NEW'
 				      then (select max(e.at) from job_status_event e where e.job_id = p.id) end desc nulls last,
-				    p.first_seen_at, p.id
+				    (p.duplicate_of is not null), p.first_seen_at, p.id
 				  limit 1)
 				update job_posting p
-				set duplicate_of = nullif((select id from job), p.id)
+				set duplicate_of = nullif((select id from job), p.id),
+				    status = (select j.status from job_posting j where j.id = (select id from job))
 				where p.match_key = :key
 				returning p.duplicate_of""")
 			.param("key", key)

@@ -13,8 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Status changes (job-store spec, "Status lifecycle"). Any status can follow any other; each real change
  * records a status event, and setting a posting to the status it already has changes nothing, so a
- * retried call is safe. The status is the job's: a copy's id changes its job and is reported as given
- * (duplicate-postings change, design D4).
+ * retried call is safe. The status is the job's: a copy's id changes its job and is reported as given,
+ * and the job's copies take the same status (without events), so none keeps an old one (duplicate-postings
+ * change, design D4). Holds the linking lock, so a posting cannot become a copy mid-change.
  */
 @Service
 public class JobStatusService {
@@ -40,6 +41,7 @@ public class JobStatusService {
 		List<String> updated = new ArrayList<>();
 		List<String> unchanged = new ArrayList<>();
 		List<String> notFound = new ArrayList<>();
+		jdbc.sql("select 1 from pg_advisory_xact_lock(:lock)").param("lock", PostingStore.LINK_LOCK).query(Integer.class).single();
 		for (String id : new LinkedHashSet<>(ids)) {
 			if (id == null) {
 				continue;
@@ -69,6 +71,10 @@ public class JobStatusService {
 					.param("id", job.get())
 					.param("s", status.name())
 					.param("note", n)
+					.update();
+				jdbc.sql("update job_posting set status = :s where duplicate_of = :job")
+					.param("s", status.name())
+					.param("job", job.get())
 					.update();
 				updated.add(id);
 			}

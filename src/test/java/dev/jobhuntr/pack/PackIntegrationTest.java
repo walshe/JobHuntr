@@ -230,6 +230,34 @@ class PackIntegrationTest {
 	}
 
 	@Test
+	void aPackBuiltBeforeLinkingIsFoundAndNotBuiltAgain() throws Exception {
+		String job = add("Search Engineer", "Example Corp");
+		String copy = add("Search Engineer", "Example Corp");
+		// As before linking: the copy stood alone and got its own pack, with the user's note.
+		jdbc.sql("update job_posting set duplicate_of = null, match_key = 'none:' || id where id = :id")
+			.param("id", copy)
+			.update();
+		builder.build(copy, null, "My own note.");
+		Path folder = PackFolder.find(ROOT, copy).orElseThrow();
+		int before = calls.get();
+		jdbc.sql("update job_posting set duplicate_of = :job, match_key = (select match_key from job_posting where id = :job) where id = :id")
+			.param("job", job)
+			.param("id", copy)
+			.update();
+
+		assertThat(builder.existing(job)).contains(folder);
+		JsonNode r = json(jobTools.setJobStatus(List.of(job), JobStatus.SHORTLISTED, null));
+		assertThat(strings(r.get("packs_queued"))).isEmpty();
+
+		// A rebuild uses that folder and keeps the user's note.
+		PackBuilder.Result rebuilt = builder.build(job, null, null);
+		assertThat(rebuilt.folder()).isEqualTo(folder);
+		assertThat(Files.readString(folder.resolve("cover-note.md"))).contains("My own note.");
+		assertThat(PackFolder.find(ROOT, job)).isEmpty();
+		assertThat(calls.get()).isGreaterThanOrEqualTo(before);
+	}
+
+	@Test
 	void shortlistingAgainQueuesNothing() throws Exception {
 		String id = add("Platform Engineer", "Example Corp");
 		jobTools.setJobStatus(List.of(id), JobStatus.SHORTLISTED, null);

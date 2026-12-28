@@ -274,6 +274,7 @@ public class ExtractionService implements RunStep {
 			.param("v", version)
 			.param("id", rawId)
 			.update();
+		postings.unlinkNotAJob(rawId);
 	}
 
 	private void mark(long id, String state, String version, String error) {

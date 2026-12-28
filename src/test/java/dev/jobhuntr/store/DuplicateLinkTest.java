@@ -36,6 +36,9 @@ class DuplicateLinkTest {
 	LocalEmbedder embedder;
 
 	@Autowired
+	JobStatusService statuses;
+
+	@Autowired
 	JdbcClient jdbc;
 
 	static final Instant T0 = Instant.now().truncatedTo(ChronoUnit.MICROS).minus(10, ChronoUnit.DAYS);
@@ -191,6 +194,59 @@ class DuplicateLinkTest {
 		assertThat(duplicateOf(keyedJob)).isEqualTo(unkeyed);
 	}
 
+	@Test
+	void copiesCarryTheJobsStatusSoAResetSticks() {
+		String dismissedCopy = write("Acme", "Java Developer", "CONTRACT", "x", 0);
+		String job = write("Acme", "Java Developer", "CONTRACT", "y", 1);
+		status(dismissedCopy, "DISMISSED", 2);
+		status(job, "SHORTLISTED", 3);
+		jdbc.sql("update job_posting set match_key = null, duplicate_of = null").update();
+		backfill.run();
+		assertThat(duplicateOf(dismissedCopy)).isEqualTo(job);
+		assertThat(statusOf(dismissedCopy)).isEqualTo("SHORTLISTED");
+
+		// The user resets the job; a new listing then arrives. The job stays the job, and stays NEW.
+		statuses.setStatus(List.of(job), dev.jobhuntr.domain.JobStatus.NEW, null);
+		assertThat(statusOf(dismissedCopy)).isEqualTo("NEW");
+		String later = write("Acme", "Java Developer", "CONTRACT", "z", 4);
+
+		assertThat(duplicateOf(job)).isNull();
+		assertThat(duplicateOf(dismissedCopy)).isEqualTo(job);
+		assertThat(duplicateOf(later)).isEqualTo(job);
+		assertThat(statusOf(later)).isEqualTo("NEW");
+	}
+
+	@Test
+	void aNewCopyTakesItsJobsStatus() {
+		String job = write("Acme", "Java Developer", "CONTRACT", "x", 0);
+		statuses.setStatus(List.of(job), dev.jobhuntr.domain.JobStatus.APPLIED, null);
+
+		String copy = write("Acme", "Java Developer", "CONTRACT", "y", 1);
+
+		assertThat(duplicateOf(copy)).isEqualTo(job);
+		assertThat(statusOf(copy)).isEqualTo("APPLIED");
+	}
+
+	@Test
+	void aJobNoLongerAJobLeavesItsGroupSoItsCopiesStayVisible() {
+		String job = write("Acme", "Java Developer", "CONTRACT", "x", 0);
+		String copy1 = write("Acme", "Java Developer", "CONTRACT", "y", 1);
+		String copy2 = write("Acme", "Java Developer", "CONTRACT", "z", 2);
+
+		postings.unlinkNotAJob(rawOf(job));
+
+		assertThat(duplicateOf(job)).isNull();
+		assertThat(matchKey(job)).isEqualTo("none:" + job);
+		assertThat(duplicateOf(copy1)).isNull();
+		assertThat(duplicateOf(copy2)).isEqualTo(copy1);
+
+		// Re-extracted as a job again later: it rejoins the group, and as the first seen it is the job again.
+		rewrite(rawOf(job), "Acme", "Java Developer", "CONTRACT", "x");
+		assertThat(duplicateOf(job)).isNull();
+		assertThat(duplicateOf(copy1)).isEqualTo(job);
+		assertThat(duplicateOf(copy2)).isEqualTo(job);
+	}
+
 	// --- helpers ----------------------------------------------------------------------------------
 
 	String write(String company, String title, String engagement, String description, int day) {
@@ -235,6 +291,10 @@ class DuplicateLinkTest {
 			.query((rs, n) -> rs.getString(1))
 			.list()
 			.getFirst();
+	}
+
+	String statusOf(String id) {
+		return jdbc.sql("select status from job_posting where id = :id").param("id", id).query(String.class).single();
 	}
 
 	String matchKey(String id) {

@@ -50,6 +50,16 @@ public class JobDetails {
 			.optional();
 	}
 
+	/** The ids of a job's postings: the job first, then its copies by first seen. */
+	public List<String> postingsOf(String jobId) {
+		return jdbc.sql("""
+				select id from job_posting where id = :id or duplicate_of = :id
+				order by (id <> :id), first_seen_at, id""")
+			.param("id", jobId)
+			.query(String.class)
+			.list();
+	}
+
 	public Optional<Detail> find(String postingId) {
 		Optional<String> job = jobOf(postingId);
 		if (job.isEmpty()) {
