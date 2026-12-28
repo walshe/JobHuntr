@@ -1,0 +1,57 @@
+## Context
+
+`job_posting` has one row per raw document (`raw_document_id` unique). Postings are written by
+`PostingStore.upsert` after extraction, which keeps id, status and first_seen_at on re-extraction.
+Search (`SearchJobsService`) and `get_job` (`GetJobService`) read `job_posting` directly; status changes
+go through `JobStatusService`.
+
+## Goals / Non-Goals
+
+**Goals:** one job per real opening in search and triage; status set once covers every copy; no data
+loss; existing duplicates linked.
+
+**Non-Goals:** see the proposal.
+
+## Decisions
+
+### D1. Link, don't merge rows
+A copy keeps its own row (its source link, description and extraction) and points at its job with
+`duplicate_of`. A job has `duplicate_of` null. Links are one level deep: a job's copies never have
+copies. *Alternatives:* merging rows into one (loses each copy's link and posted date, hard to undo);
+collapsing only in search (status stays per copy, so reposts of a dismissed job come back).
+
+### D2. A stored match key
+`match_key` is computed when a posting is written:
+- with a company: `c:` + normalised company + `|` + normalised title + `|` + engagement;
+- without one: `d:` + normalised title + `|` + engagement + `|` + a hash of the normalised description.
+
+Normalising: lower case; a leading bracketed category tag ("(IT)", "(Engineering)") and gender markers
+("(m/w/d)", "(m/f/d)", "(f/m/x)", "(w/m/d)" and similar) removed; anything that is not a letter or
+digit removed. The key is indexed, so matching is one lookup. *Alternative:* computing it in SQL at
+query time: the rule is easier to test in Java and the same code serves the migration.
+
+### D3. Linking happens when a posting is written
+On insert (and on re-extraction, when the key changes): if a job with the same key exists, the posting
+becomes its copy; otherwise it is a job. Among several candidates the job is the earliest first seen.
+When a job's key changes on re-extraction and it has copies, the copies stay linked until their own
+next write; this is rare and harmless.
+
+### D4. Status lives on the job; copy ids resolve
+`search_jobs` filters `duplicate_of is null`. `listings` = 1 + number of copies. `get_job`,
+`set_job_status` and `prepare_application` first resolve a copy's id to its job, act on the job and
+report the id as the caller gave it (so a batch result still lines up with its input). A copy keeps
+whatever status it had when linked, but it is never shown or used.
+
+### D5. Backfill in a Java migration step, not SQL
+The match key needs the Java normaliser, so a startup step (run once, recorded in a small table, like
+the re-extraction requeue) computes keys for every posting and links groups: the job is the posting
+with a status other than NEW (most recent status event wins), otherwise the earliest first seen. Flyway
+V2 only adds the columns and index.
+
+## Risks / Trade-offs
+
+- A company that posts two different openings with the same title and engagement (for example two
+  identical contractor roles in two teams) becomes one job. The listings show both links, so the user
+  can still see them; the status covers both.
+- Postings without a company and with slightly different descriptions stay apart, so a few duplicates
+  remain.
