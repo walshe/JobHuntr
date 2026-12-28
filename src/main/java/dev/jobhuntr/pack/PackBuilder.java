@@ -143,11 +143,29 @@ public class PackBuilder {
 			}
 		}
 		catch (RuntimeException e) {
+			if (stopping) {
+				log.info("Stopped the application pack for {} at shutdown; it is queued again on the next start", jobId);
+				return;
+			}
 			log.warn("Could not build the application pack for {}: {}", jobId, e.getMessage());
 			recordFailure(jobId, e.getMessage());
 		}
 		finally {
-			deleteQuietly(staged == null ? null : staged.staging());
+			cleanUp(staged);
+		}
+	}
+
+	/** Set at shutdown: a queued build then writes nothing, so the next start queues it again. */
+	private volatile boolean stopping;
+
+	/** Called by the queue as the application stops. */
+	void stop() {
+		stopping = true;
+	}
+
+	private static void cleanUp(Staged staged) {
+		if (staged != null && !staged.keep().get()) {
+			deleteQuietly(staged.staging());
 		}
 	}
 
@@ -166,14 +184,14 @@ public class PackBuilder {
 			return commit(staged, false).orElseThrow();
 		}
 		finally {
-			deleteQuietly(staged.staging());
+			cleanUp(staged);
 		}
 	}
 
 	/** A build's output, complete in its staging folder and not yet in the pack folder. */
 	private record Staged(JobDetails.Detail job, Path staging, Map<String, Path> outputs, List<String> files,
-			VariantChooser.Choice choice, String headline, PackDrafter.Draft draft, String note, List<String> warnings,
-			Originals originals) {
+			VariantChooser.Choice choice, String headline, PackDrafter.Draft draft, String note, boolean noteSupplied,
+			List<String> warnings, Originals originals, java.util.concurrent.atomic.AtomicBoolean keep) {
 	}
 
 	/** Everything slow: choosing, drafting, editing and rendering, all inside a fresh staging folder. */
@@ -224,10 +242,20 @@ public class PackBuilder {
 					profile);
 			PackDrafter.Draft draft;
 			String note;
+			boolean noteSupplied = suppliedNote != null;
+			String keptNote = suppliedNote == null ? keptNote(job.id()) : null;
 			if (suppliedNote != null) {
 				draft = drafter.draft(in, false);
 				note = suppliedNote;
 				warnings.addAll(drafter.checkSupplied(in, suppliedNote));
+			}
+			else if (keptNote != null) {
+				// The user's own note stays: a rebuild for another variant must not replace or lose it.
+				draft = drafter.draft(in, false);
+				note = keptNote;
+				noteSupplied = true;
+				warnings.add("Kept your own cover note (" + NOTE_FILE + "); pass cover_note to replace it, or delete "
+						+ "the file and rebuild for a drafted one.");
 			}
 			else {
 				draft = drafter.draft(in);
@@ -269,13 +297,14 @@ public class PackBuilder {
 			if (cvPdf != null) {
 				outputs.put(cvBase + ".pdf", cvPdf);
 			}
-			if (note != null) {
+			if (note != null && keptNote == null) {
 				outputs.put(NOTE_FILE, Files.writeString(staging.resolve("note.md"), note, StandardCharsets.UTF_8));
 			}
 			outputs.put(JOB_FILE, Files.writeString(staging.resolve("job.md"), PackFolder.jobMarkdown(job),
 					StandardCharsets.UTF_8));
 			List<String> files = PackFolder.generatedFiles(cvBase, cvPdf != null, note != null);
-			return new Staged(job, staging, outputs, files, choice, headline, draft, note, warnings, originals);
+			return new Staged(job, staging, outputs, files, choice, headline, draft, note, noteSupplied, warnings,
+					originals, new java.util.concurrent.atomic.AtomicBoolean());
 		}
 		catch (IOException e) {
 			deleteQuietly(staging);
@@ -311,6 +340,9 @@ public class PackBuilder {
 		synchronized (writeLock) {
 			JobDetails.Detail job = s.job();
 			Optional<Path> found = existing(job.id());
+			if (onlyIfAbsent && (stopping || Thread.currentThread().isInterrupted())) {
+				throw new PackException("stopped at shutdown"); // possibly half-made: write nothing
+			}
 			if (onlyIfAbsent && found.isPresent()) {
 				return Optional.empty();
 			}
@@ -364,7 +396,7 @@ public class PackBuilder {
 				manifestWritten = true;
 				PackDrafter.Draft d = s.draft();
 				new PackManifest(job.id(), s.choice().variant().name(), s.choice().requested(), s.choice().scores(),
-						s.headline(), d.promptVersion(), d.model(), Instant.now(), s.files(), warnings)
+						s.headline(), d.promptVersion(), d.model(), Instant.now(), s.files(), warnings, s.noteSupplied())
 					.write(folder);
 				return Optional.of(new Result(folder.toAbsolutePath(), s.files(), s.choice().variant().name(),
 						s.headline(), s.note(), warnings));
@@ -373,7 +405,15 @@ public class PackBuilder {
 				if (manifestWritten) {
 					movedIn.add(manifestFile);
 				}
-				undo(folder, created, movedIn, setAside);
+				if (!undo(folder, created, movedIn, setAside)) {
+					// The only copies of some old files are in the staging folder: keep it, and say where.
+					s.keep().set(true);
+					Path previous = s.staging().resolve("previous");
+					writeIndex(previous, setAside);
+					throw new PackException("Could not write the pack for " + job.id() + ": " + e.getMessage()
+							+ ". Some files of the previous pack could not be put back; they are kept in " + previous
+							+ " (index.txt there says where each belongs).");
+				}
 				if (e instanceof RuntimeException re) {
 					throw re;
 				}
@@ -383,8 +423,12 @@ public class PackBuilder {
 		}
 	}
 
-	/** Takes the new files out, puts the old ones back, and removes a folder this build created. */
-	private static void undo(Path folder, boolean created, List<Path> movedIn, List<Path[]> setAside) {
+	/**
+	 * Takes the new files out, puts the old ones back, and removes a folder this build created.
+	 * @return false when some old file could not be put back (it is still in the staging folder)
+	 */
+	private boolean undo(Path folder, boolean created, List<Path> movedIn, List<Path[]> setAside) {
+		boolean restored = true;
 		for (Path p : movedIn) {
 			try {
 				Files.deleteIfExists(p);
@@ -396,10 +440,11 @@ public class PackBuilder {
 		for (int i = setAside.size() - 1; i >= 0; i--) {
 			Path[] pair = setAside.get(i);
 			try {
-				Files.move(pair[1], pair[0]);
+				mover.move(pair[1], pair[0]);
 			}
 			catch (IOException e) {
 				log.warn("Could not restore {} after a failed pack write: {}", pair[0], e.getMessage());
+				restored = false;
 			}
 		}
 		if (created) {
@@ -409,6 +454,44 @@ public class PackBuilder {
 			catch (IOException e) {
 				log.warn("Could not remove {} after a failed pack write: {}", folder, e.getMessage());
 			}
+		}
+		return restored;
+	}
+
+	/** Lists the set-aside files and where each belongs, for the user to put back by hand. */
+	private static void writeIndex(Path dir, List<Path[]> setAside) {
+		StringBuilder index = new StringBuilder();
+		for (Path[] pair : setAside) {
+			if (Files.exists(pair[1], LinkOption.NOFOLLOW_LINKS)) {
+				index.append(pair[1].getFileName()).append(" -> ").append(pair[0]).append('\n');
+			}
+		}
+		try {
+			Files.writeString(dir.resolve("index.txt"), index);
+		}
+		catch (IOException e) {
+			log.warn("Could not write {}: {}; set-aside files: {}", dir.resolve("index.txt"), e.getMessage(), index);
+		}
+	}
+
+	/** The note in the job's pack if pack.json says the user supplied it and it is still there, else null. */
+	private String keptNote(String jobId) {
+		Optional<Path> folder = existing(jobId);
+		if (folder.isEmpty()) {
+			return null;
+		}
+		boolean supplied = PackManifest.read(folder.get())
+			.filter(m -> m.noteSupplied() && m.files().contains(NOTE_FILE))
+			.isPresent();
+		Path file = folder.get().resolve(NOTE_FILE);
+		if (!supplied || Files.isSymbolicLink(file) || !Files.isRegularFile(file)) {
+			return null;
+		}
+		try {
+			return Files.readString(file, StandardCharsets.UTF_8);
+		}
+		catch (IOException e) {
+			return null;
 		}
 	}
 
@@ -508,7 +591,7 @@ public class PackBuilder {
 				Files.writeString(jobFile, PackFolder.jobMarkdown(job));
 				new PackManifest(jobId, null, false, Map.of(), null, null, null, Instant.now(),
 						List.of(JOB_FILE, PackManifest.FILE), List.of("The pack could not be built: " + message
-								+ " Fix this, then call prepare_application to build it."))
+								+ " Fix this, then call prepare_application to build it."), false)
 					.write(folder);
 			}
 			catch (IOException | RuntimeException e) {

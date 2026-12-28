@@ -91,6 +91,7 @@ class PackIntegrationTest {
 	static void props(DynamicPropertyRegistry r) {
 		r.add("jobhuntr.profile.path", PROFILE::toString);
 		r.add("jobhuntr.applications.dir", ROOT::toString);
+		r.add("jobhuntr.packs.requeue-days", () -> "7");
 	}
 
 	@TestConfiguration(proxyBeanMethods = false)
@@ -372,7 +373,7 @@ class PackIntegrationTest {
 		PackManifest m = PackManifest.read(folder).orElseThrow();
 		new PackManifest(m.jobId(), m.cvVariant(), false, m.variantScores(), m.headline(), m.promptVersion(), m.model(),
 				m.builtAt(), List.of("../../cvs/backend.docx", CVS.resolve("payments.docx").toString(), "job.md"),
-				m.warnings())
+				m.warnings(), m.noteSupplied())
 			.write(folder);
 
 		JsonNode r = json(packTools.prepareApplication(id, null, null));
@@ -547,16 +548,97 @@ class PackIntegrationTest {
 
 	/** A builder whose first move of a file named {@code name} into a pack folder fails. */
 	PackBuilder builderFailingOn(String name) throws IOException {
+		return builderFailingOn(name, 1);
+	}
+
+	/** A builder whose first {@code times} moves of a file named {@code name} into a pack folder fail. */
+	PackBuilder builderFailingOn(String name, int times) throws IOException {
 		PackBuilder b = new PackBuilder(profiles, details, jdbc, drafterReturning(GOOD), embedder::embed, noConverter(),
 				ROOT);
-		java.util.concurrent.atomic.AtomicBoolean armed = new java.util.concurrent.atomic.AtomicBoolean(true);
+		AtomicInteger left = new AtomicInteger(times);
 		b.mover = (from, to) -> {
-			if (to.getFileName().toString().equals(name) && armed.getAndSet(false)) {
+			if (to.getFileName().toString().equals(name) && left.getAndDecrement() > 0) {
 				throw new IOException("No space left on device");
 			}
 			Files.move(from, to);
 		};
 		return b;
+	}
+
+	@Test
+	void suppliedNoteIsKeptByARebuildWithoutOne() throws Exception {
+		String id = add("Platform Engineer", "Example Corp");
+		Path folder = Path.of(json(packTools.prepareApplication(id, "backend", "My own note.")).get("folder").stringValue());
+
+		JsonNode again = json(packTools.prepareApplication(id, "payments", null));
+
+		assertThat(Files.readString(folder.resolve("cover-note.md"))).isEqualTo("My own note.");
+		assertThat(again.get("cover_note").stringValue()).isEqualTo("My own note.");
+		assertThat(strings(again.get("warnings"))).anyMatch(w -> w.startsWith("Kept your own cover note"));
+		assertThat(PackManifest.read(folder).orElseThrow().noteSupplied()).isTrue();
+		assertThat(PackManifest.read(folder).orElseThrow().cvVariant()).isEqualTo("payments");
+
+		// Kept even when drafting fails; deleting the file asks for a drafted one.
+		modelDown = true;
+		json(packTools.prepareApplication(id, null, null));
+		assertThat(Files.readString(folder.resolve("cover-note.md"))).isEqualTo("My own note.");
+		modelDown = false;
+		Files.delete(folder.resolve("cover-note.md"));
+		JsonNode drafted = json(packTools.prepareApplication(id, null, null));
+		assertThat(drafted.get("cover_note").stringValue()).startsWith("Hi,");
+		assertThat(PackManifest.read(folder).orElseThrow().noteSupplied()).isFalse();
+	}
+
+	@Test
+	void oldFilesThatCannotBePutBackAreKeptAndNamed() throws Exception {
+		String id = add("Platform Engineer", "Example Corp");
+		Path folder = builder.build(id, null, null).folder();
+		String oldNote = Files.readString(folder.resolve("cover-note.md"));
+		// Moving the new note in fails, and so does putting the old one back.
+		PackBuilder failing = builderFailingOn(PackBuilder.NOTE_FILE, 2);
+
+		Throwable thrown = org.assertj.core.api.Assertions.catchThrowable(() -> failing.build(id, null, "New note."));
+
+		assertThat(thrown).isInstanceOf(PackBuilder.PackException.class).hasMessageContaining("could not be put back");
+		Path kept = Path.of(thrown.getMessage().replaceFirst("(?s).*kept in (.*?) \\(index\\.txt.*", "$1"));
+		String index = Files.readString(kept.resolve("index.txt"));
+		String entry = index.lines().filter(l -> l.endsWith("cover-note.md")).findFirst().orElseThrow();
+		assertThat(Files.readString(kept.resolve(entry.substring(0, entry.indexOf(" -> "))))).isEqualTo(oldNote);
+	}
+
+	@Test
+	void recentShortlistingsAreQueuedAgainAfterARestart() throws Exception {
+		String recent = add("Platform Engineer", "Example Corp");
+		String old = add("Data Engineer", "Example Corp");
+		shortlistedAt(recent, Instant.now().minus(Duration.ofDays(2)));
+		shortlistedAt(old, Instant.now().minus(Duration.ofDays(30)));
+
+		queue.requeueAfterStart();
+		awaitIdle();
+
+		assertThat(builder.existing(recent)).isPresent();
+		assertThat(builder.existing(old)).as("older shortlistings cost nothing at start").isEmpty();
+	}
+
+	@Test
+	void aQueuedBuildStoppedAtShutdownWritesNothing() throws Exception {
+		String id = add("Platform Engineer", "Example Corp");
+		PackBuilder stopped = new PackBuilder(profiles, details, jdbc, drafterReturning(GOOD), embedder::embed,
+				noConverter(), ROOT);
+		stopped.stop();
+
+		stopped.buildQueued(id);
+
+		assertThat(names(ROOT)).isEmpty(); // no pack and no failure record, so the next start queues it again
+	}
+
+	/** The status as a restart finds it: stored, with its event, but never queued in this run. */
+	void shortlistedAt(String id, Instant at) {
+		jdbc.sql("update job_posting set status = 'SHORTLISTED' where id = :id").param("id", id).update();
+		jdbc.sql("insert into job_status_event (job_id, status, at) values (:id, 'SHORTLISTED', :at)")
+			.param("id", id)
+			.param("at", Timestamp.from(at))
+			.update();
 	}
 
 	@Autowired

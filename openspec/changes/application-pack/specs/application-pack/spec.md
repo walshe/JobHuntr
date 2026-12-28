@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Pack on shortlisting
-When `set_job_status` moves a job to SHORTLISTED from another status, the system SHALL queue an application pack build for that job after the status change is stored, and SHALL build queued packs in the background, one at a time. A queued build SHALL be skipped when a pack folder for the job already exists. Building a pack SHALL NOT delay, fail or roll back the status change. When no usable CV variant (one with both a docx and a headline) is configured, no pack SHALL be queued.
+When `set_job_status` moves a job to SHORTLISTED from another status, the system SHALL queue an application pack build for that job after the status change is stored, and SHALL build queued packs in the background, one at a time. A queued build SHALL be skipped when a pack folder for the job already exists. Building a pack SHALL NOT delay, fail or roll back the status change. When no usable CV variant (one with a name, a docx and a headline) is configured, no pack SHALL be queued. Builds still queued or running when the application stops SHALL write nothing, and at start the system SHALL queue a build for each SHORTLISTED job without a pack folder that was shortlisted at most `jobhuntr.packs.requeue-days` days ago (default 7; 0 turns this off).
 
 #### Scenario: Shortlisted job gets a pack
 - **WHEN** a NEW job is set to SHORTLISTED and one CV variant is configured
@@ -18,6 +18,10 @@ When `set_job_status` moves a job to SHORTLISTED from another status, the system
 #### Scenario: Build failure does not affect status
 - **WHEN** the PDF converter is missing or the LLM call fails during a build
 - **THEN** the job SHALL remain SHORTLISTED and the failure SHALL be logged and recorded in the pack's pack.json when a folder was created
+
+#### Scenario: Restart while packs are queued
+- **WHEN** the application stops while jobs shortlisted the day before are still queued, and starts again
+- **THEN** those jobs SHALL be queued again, and a job shortlisted a month ago without a pack SHALL NOT be
 
 #### Scenario: Packs off
 - **WHEN** profile.yaml declares no CV variants and a job is shortlisted
@@ -102,7 +106,7 @@ The system SHALL read the candidate facts used for drafting from the Markdown fi
 - **THEN** the next build SHALL use the edited text
 
 ### Requirement: Headline and cover note drafting
-The system SHALL draft the headline's role and the cover note with one LLM call using a versioned prompt, given the job's title, company, canonical skills and a description excerpt, the chosen variant's current headline, the profile snapshot and the profile notes. The role SHALL be one line of at most 60 characters without `|`; the note SHALL be at most 120 words. When `prepare_application` supplies a cover note, that text SHALL be written as the note instead of a drafted one.
+The system SHALL draft the headline's role and the cover note with one LLM call using a versioned prompt, given the job's title, company, canonical skills and a description excerpt, the chosen variant's current headline, the profile snapshot and the profile notes. The role SHALL be one line of at most 60 characters without `|`; the note SHALL be at most 120 words. When `prepare_application` supplies a cover note, that text SHALL be written as the note instead of a drafted one, and pack.json SHALL record that the note was supplied. A later rebuild without a supplied note SHALL keep that note unchanged (with a warning saying so) while it is still in the folder; when the user deletes cover-note.md, the rebuild SHALL draft a new one.
 
 #### Scenario: Drafted pack
 - **WHEN** a pack is built without a supplied note
@@ -111,6 +115,10 @@ The system SHALL draft the headline's role and the cover note with one LLM call 
 #### Scenario: Supplied note
 - **WHEN** prepare_application is called with cover_note "Hi, I build agentic systems in Java..."
 - **THEN** cover-note.md SHALL contain exactly that text
+
+#### Scenario: Supplied note survives a rebuild
+- **WHEN** a pack's note was supplied and prepare_application is called again with another cv_variant and no cover_note
+- **THEN** cover-note.md SHALL still contain the supplied note and the result SHALL include a warning that it was kept
 
 ### Requirement: Truthfulness check
 Before writing, the system SHALL check that every canonical skill (in the skill normaliser's vocabulary) mentioned in the drafted role or note also appears in the profile snapshot or profile.yaml, and that the length limits hold. On a failed check it SHALL retry the LLM call once with the problems listed; if the retry also fails, the CV SHALL keep the variant's original headline, no cover note SHALL be written, and pack.json and the result SHALL say why. For a supplied note the check SHALL run and report problems as warnings without refusing the note.

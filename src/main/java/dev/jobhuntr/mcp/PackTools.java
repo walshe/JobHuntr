@@ -36,7 +36,8 @@ public class PackTools {
 			build generated and keeps any other file in the folder. The server drafts the note with its \
 			LLM and checks that it only claims skills found in the user's CV snapshot or profile; pass \
 			cover_note to save your own note instead (it is written as given, and problems come back as \
-			warnings). Returns {folder, files, cv_variant, headline, cover_note, warnings}; read the \
+			warnings). A note saved that way is kept by later rebuilds that pass no cover_note. Returns \
+			{folder, files, cv_variant, headline, cover_note, warnings}; read the \
 			warnings to the user.""",
 			annotations = @McpAnnotations(readOnlyHint = false, destructiveHint = true, idempotentHint = false,
 					openWorldHint = true))
@@ -47,7 +48,7 @@ public class PackTools {
 					most similar to the posting.""") String cv_variant,
 			@McpToolParam(required = false, description = """
 					A cover note to save as cover-note.md, at most 2000 characters, plain text. Default: \
-					drafted by the server.""") String cover_note) {
+					the user's own note if one was saved before, otherwise drafted by the server.""") String cover_note) {
 		return ToolResults.run("prepare_application", () -> {
 			if (id == null || id.isBlank()) {
 				throw new ToolInputException("id is required: a job id from search_jobs (jp_ plus six characters).");

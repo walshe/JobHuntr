@@ -227,7 +227,8 @@ guarded rather than merely not written:
   replace or remove (the new names, pack.json, and the old generated files not regenerated) is moved
   aside into the staging folder, the new files are moved in, and pack.json is written last. On any
   failure the new files are taken out, the old ones are moved back and a folder this build created is
-  removed, so the previous pack (or no folder) is left exactly as it was. Setting files aside before
+  removed, so the previous pack (or no folder) is left exactly as it was. If an old file cannot be put
+  back, the staging folder is kept (with an index of where each file belongs) and the error names it. Setting files aside before
   anything moves in also covers a case-insensitive disk, where an old name differing only in case
   from a new one is the same file: deleting the old name afterwards would delete the new CV.
 - An integration test fingerprints the CV folder (bytes and modification times of every file, hidden
@@ -250,7 +251,10 @@ Files:
   warnings. It lets a rebuild know which files it generated.
 
 `prepare_application` replaces the files listed in `pack.json` and leaves any other file the user
-added to the folder.
+added to the folder. One exception: a cover note the user supplied (`pack.json` `note_supplied`) is
+kept by rebuilds that supply none, so changing the variant never replaces or loses it; deleting
+cover-note.md asks for a drafted one again. CV file names are cut to 150 characters and 200 UTF-8
+bytes, so a long title in a multi-byte script still fits the 255-byte limit of most file systems.
 
 ### D9. Configuration split
 Personal details (name, snapshot path, CV variants) go in `profile.yaml`, which is already personal,
@@ -274,7 +278,13 @@ calls or LibreOffice runs; only writing into the pack folder takes a lock, and i
 build checks again for an existing folder when it takes that lock, so a pack made meanwhile by
 `prepare_application` (perhaps with the user's own note) is never overwritten; the failure record is
 written under that lock too, through the same write check, and is removed again if it cannot be
-written whole, so the job can still be queued. A queued build that fails (a CV not found,
+written whole, so the job can still be queued. The queue lives in memory: at shutdown a build in progress
+is stopped and writes nothing (no pack, no failure record), and at start the jobs shortlisted in the last
+`jobhuntr.packs.requeue-days` days (default 7) without a pack folder are queued again, read from
+`job_status_event`. Older shortlistings, including those from before packs existed, are not queued:
+each build is a paid LLM call, and `prepare_application` builds any of them on request. Tests set the
+window to 0 and point the profile and applications folder at throwaway paths, so no test can build a
+real pack from the user's profile. A queued build that fails (a CV not found,
 a headline missing from the `.docx`) still creates the folder with job.md and a pack.json whose
 warning says what to fix and to call `prepare_application`: otherwise the user would see the id in
 `packs_queued` and then nothing. A failed LLM call is not a failed build: the pack is written with the

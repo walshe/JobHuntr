@@ -1,19 +1,33 @@
 package dev.jobhuntr.pack;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 
 import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
  * Background pack builds for shortlisted jobs (application-pack spec "Pack on shortlisting"): one worker,
  * one build at a time. Callers queue after the status change is committed, so a build can neither delay
  * nor roll it back. A job whose folder already exists is not queued, and is skipped again at build time.
+ *
+ * <p>
+ * The queue lives in memory. So that a restart loses nothing, startup queues again the jobs shortlisted
+ * in the last {@code jobhuntr.packs.requeue-days} days (default 7, 0 for none) that have no pack folder;
+ * older shortlistings are left alone, since each build is a paid LLM call (design D9a). On shutdown, a
+ * build in progress is interrupted and writes nothing.
  */
 @Component
 public class PackQueue implements DisposableBean {
@@ -21,6 +35,10 @@ public class PackQueue implements DisposableBean {
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PackQueue.class);
 
 	private final PackBuilder builder;
+
+	private final JdbcClient jdbc;
+
+	private final int requeueDays;
 
 	private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
 		Thread t = new Thread(r, "pack-builder");
@@ -31,8 +49,10 @@ public class PackQueue implements DisposableBean {
 	/** Jobs queued and not yet built, so a second shortlisting in the meantime does not queue twice. */
 	private final Set<String> pending = ConcurrentHashMap.newKeySet();
 
-	public PackQueue(PackBuilder builder) {
+	public PackQueue(PackBuilder builder, JdbcClient jdbc, @Value("${jobhuntr.packs.requeue-days:7}") int requeueDays) {
 		this.builder = builder;
+		this.jdbc = jdbc;
+		this.requeueDays = requeueDays;
 	}
 
 	/**
@@ -58,17 +78,52 @@ public class PackQueue implements DisposableBean {
 			if (builder.existing(id).isPresent()) {
 				continue;
 			}
-			queued.add(id);
 			if (pending.add(id)) {
-				worker.execute(() -> {
-					try {
-						builder.buildQueued(id);
-					}
-					finally {
-						pending.remove(id);
-					}
-				});
+				try {
+					worker.execute(() -> {
+						try {
+							builder.buildQueued(id);
+						}
+						finally {
+							pending.remove(id);
+						}
+					});
+				}
+				catch (RejectedExecutionException e) {
+					pending.remove(id); // shutting down
+					continue;
+				}
 			}
+			queued.add(id);
+		}
+	}
+
+	/** Queues again the recent shortlistings a restart dropped (see the class comment). */
+	@EventListener(ApplicationReadyEvent.class)
+	public void requeueAfterStart() {
+		if (requeueDays <= 0) {
+			return;
+		}
+		try {
+			if (!builder.enabled()) {
+				return;
+			}
+			List<String> ids = jdbc.sql("""
+					select p.id from job_posting p
+					where p.status = 'SHORTLISTED'
+					  and (select max(e.at) from job_status_event e where e.job_id = p.id and e.status = 'SHORTLISTED') >= :since
+					order by p.id""")
+				.param("since", java.sql.Timestamp.from(Instant.now().minus(Duration.ofDays(requeueDays))))
+				.query(String.class)
+				.list();
+			List<String> queued = queue(ids);
+			if (!queued.isEmpty()) {
+				log.info("Queued application packs again after start for {} recently shortlisted jobs: {}",
+						queued.size(), queued);
+			}
+		}
+		catch (RuntimeException e) {
+			log.warn("Could not queue application packs after start: {}", e.getMessage());
 		}
 	}
 
@@ -79,7 +134,14 @@ public class PackQueue implements DisposableBean {
 
 	@Override
 	public void destroy() {
+		builder.stop();
 		worker.shutdownNow();
+		try {
+			worker.awaitTermination(10, TimeUnit.SECONDS);
+		}
+		catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
 	}
 
 }

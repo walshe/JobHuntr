@@ -29,10 +29,12 @@ import tools.jackson.databind.json.JsonMapper;
  * @param builtAt when the pack was built
  * @param files the files this build generated
  * @param warnings anything the user should know
+ * @param noteSupplied whether cover-note.md is the user's own (given to prepare_application), which a
+ * rebuild without a new note keeps
  */
 public record PackManifest(String jobId, String cvVariant, boolean variantRequested,
 		Map<String, Double> variantScores, String headline, String promptVersion, String model, Instant builtAt,
-		List<String> files, List<String> warnings) {
+		List<String> files, List<String> warnings, boolean noteSupplied) {
 
 	public static final String FILE = "pack.json";
 

@@ -28,8 +28,14 @@ public final class PackFolder {
 	/** The company part is cut to this first, so the title keeps most of the room. */
 	static final int MAX_COMPANY = 30;
 
-	/** File names (without extension) are cut to this. */
+	/** File names (without extension) are cut to this many characters. */
 	static final int MAX_FILE = 150;
+
+	/**
+	 * ...and to this many UTF-8 bytes, so that with {@code .docx} they stay well within the 255 bytes most
+	 * file systems allow per name, whatever the script.
+	 */
+	static final int MAX_FILE_BYTES = 200;
 
 	private PackFolder() {
 	}
@@ -86,7 +92,25 @@ public final class PackFolder {
 		// A leading dot would hide the file; only the start of the whole name matters.
 		String base = ((name.isEmpty() ? "CV" : name + " CV") + (title.isEmpty() ? "" : " - " + title))
 			.replaceFirst("^[.\\s]+", "");
-		return base.length() <= MAX_FILE ? base : base.substring(0, MAX_FILE).strip();
+		String cut = base.length() <= MAX_FILE ? base : base.substring(0, base.offsetByCodePoints(0,
+				base.codePointCount(0, MAX_FILE))).strip();
+		return cutBytes(cut, MAX_FILE_BYTES).strip();
+	}
+
+	/** At most {@code max} UTF-8 bytes, cut only between code points. */
+	static String cutBytes(String s, int max) {
+		int bytes = 0;
+		int i = 0;
+		while (i < s.length()) {
+			int cp = s.codePointAt(i);
+			int n = cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+			if (bytes + n > max) {
+				return s.substring(0, i);
+			}
+			bytes += n;
+			i += Character.charCount(cp);
+		}
+		return s;
 	}
 
 	/** job.md: the posting as it was when the pack was built. */
