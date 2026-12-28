@@ -1,0 +1,81 @@
+package dev.jobhuntr.store;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+/**
+ * The key that says two postings are the same job (duplicate-postings change, design D2).
+ *
+ * <p>
+ * With a company: {@code c:<company>|<title>|<engagement>}. Without one, the title alone cannot tell
+ * different jobs apart, so the description must match too: {@code d:<title>|<engagement>|<hash>}.
+ * Normalising ignores case, punctuation, a leading one-word category tag such as "(IT)" (a source's
+ * category, not part of the title) and gender markers such as "(m/w/d)". Other bracketed text, such as
+ * "(.NET/Azure)", is part of the title and kept.
+ */
+public final class MatchKey {
+
+	/** A leading one-word category tag: "(IT)", "(Engineering)". */
+	private static final Pattern CATEGORY = Pattern.compile("^\\s*\\(\\p{L}{2,20}\\)\\s*");
+
+	/** A gender marker: two to four single letters separated by slashes, e.g. "(m/w/d)", "(h/f)". */
+	private static final Pattern GENDER = Pattern.compile("(?i)\\(\\s*[mwfdxh](\\s*/\\s*[mwfdxh]){1,3}\\s*\\)");
+
+	private static final Pattern NOT_LETTER_OR_DIGIT = Pattern.compile("[^\\p{L}\\p{N}]+");
+
+	private static final Pattern SPACE = Pattern.compile("\\s+");
+
+	private MatchKey() {
+	}
+
+	/**
+	 * The posting's key, or null when it has no usable title (such a posting never matches another).
+	 */
+	public static String of(String company, String title, String engagement, String description) {
+		String t = title(title);
+		if (t.isEmpty()) {
+			return null;
+		}
+		String e = engagement == null ? "" : engagement.toUpperCase(Locale.ROOT);
+		String c = plain(company);
+		if (!c.isEmpty()) {
+			return "c:" + c + "|" + t + "|" + e;
+		}
+		return "d:" + t + "|" + e + "|" + hash(description);
+	}
+
+	/** The title without its category tag and gender markers, in plain lower-case letters and digits. */
+	static String title(String title) {
+		if (title == null) {
+			return "";
+		}
+		String t = CATEGORY.matcher(title).replaceFirst("");
+		t = GENDER.matcher(t).replaceAll(" ");
+		return plain(t);
+	}
+
+	/** Lower case, letters and digits only. */
+	static String plain(String s) {
+		if (s == null) {
+			return "";
+		}
+		return NOT_LETTER_OR_DIGIT.matcher(s.toLowerCase(Locale.ROOT)).replaceAll("");
+	}
+
+	/** A short hash of the description with case and whitespace ignored; empty text has its own hash. */
+	static String hash(String description) {
+		String d = description == null ? "" : SPACE.matcher(description.toLowerCase(Locale.ROOT)).replaceAll(" ").strip();
+		try {
+			byte[] h = MessageDigest.getInstance("SHA-256").digest(d.getBytes(StandardCharsets.UTF_8));
+			return HexFormat.of().formatHex(h, 0, 8);
+		}
+		catch (NoSuchAlgorithmException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+}
