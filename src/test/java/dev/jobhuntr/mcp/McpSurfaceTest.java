@@ -8,6 +8,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -341,6 +342,45 @@ class McpSurfaceTest {
 			.query(Long.class).single()).isEqualTo(1);
 		assertThat(json(call("get_job", Map.of("id", a))).get("history").get(0).get("note").asString())
 			.isEqualTo("US only");
+	}
+
+	@Test
+	void duplicatesShowOnceAndACopysIdActsOnItsJob() {
+		String job = add("AI Architect", "CONTRACT", 600, "WORLDWIDE", List.of(), NOW.minus(Duration.ofDays(2)));
+		String copy1 = add("AI Architect", "CONTRACT", 600, "WORLDWIDE", List.of(), NOW.minus(Duration.ofDays(1)));
+		String copy2 = add("AI Architect", "CONTRACT", 600, "WORLDWIDE", List.of(), NOW);
+		String other = add("Data Engineer", "CONTRACT", 600, "WORLDWIDE", List.of(), NOW);
+
+		// search_jobs: each job once, with its listings counted.
+		JsonNode r = json(call("search_jobs", Map.of()));
+		List<String> ids = new ArrayList<>();
+		r.get("results").forEach(row -> ids.add(row.get("id").asString()));
+		assertThat(ids).containsExactlyInAnyOrder(job, other);
+		r.get("results").forEach(row -> assertThat(row.get("listings").asInt()).isEqualTo(row.get("id").asString().equals(job) ? 3 : 1));
+		assertThat(r.get("total_estimate").asLong()).isEqualTo(2);
+
+		// get_job with a copy's id: the job, with every listing, its own first.
+		JsonNode viaCopy = json(call("get_job", Map.of("id", copy2)));
+		assertThat(viaCopy.get("id").asString()).isEqualTo(job);
+		assertThat(viaCopy.get("listings")).hasSize(3);
+		assertThat(viaCopy.get("listings").get(0).get("url").asString())
+			.isEqualTo(jdbc.sql("select url from job_posting where id = :id").param("id", job).query(String.class).single());
+		assertThat(readResource("job://" + copy1)).contains("**Listings (3):**");
+
+		// set_job_status with a copy's id changes the job and reports the id as given.
+		JsonNode dismissed = json(call("set_job_status", Map.of("ids", List.of(copy1), "status", "DISMISSED")));
+		assertThat(strings(dismissed.get("updated"))).containsExactly(copy1);
+		assertThat(json(call("get_job", Map.of("id", job))).get("status").asString()).isEqualTo("DISMISSED");
+		JsonNode again = json(call("set_job_status", Map.of("ids", List.of(copy2, job), "status", "DISMISSED")));
+		assertThat(strings(again.get("updated"))).isEmpty();
+		assertThat(strings(again.get("unchanged"))).containsExactly(copy2, job);
+
+		// A repost of the dismissed job stays out of search.
+		String repost = add("AI Architect", "CONTRACT", 600, "WORLDWIDE", List.of(), NOW.plus(Duration.ofMinutes(1)));
+		JsonNode after = json(call("search_jobs", Map.of()));
+		List<String> afterIds = new ArrayList<>();
+		after.get("results").forEach(row -> afterIds.add(row.get("id").asString()));
+		assertThat(afterIds).containsExactly(other).doesNotContain(repost);
 	}
 
 	// --- refresh_sources, get_run, sources://status --------------------------------------------------

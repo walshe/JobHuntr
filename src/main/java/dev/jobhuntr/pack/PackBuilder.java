@@ -115,9 +115,14 @@ public class PackBuilder {
 		return state.ok() && state.profile().packsEnabled();
 	}
 
-	/** The job's pack folder, if it has one. */
+	/** The job's pack folder, if it has one; a copy's id finds its job's folder. */
 	public Optional<Path> existing(String jobId) {
-		return PackFolder.find(root, jobId);
+		return PackFolder.find(root, jobOf(jobId));
+	}
+
+	/** The job a posting id stands for (a copy's id gives its job; duplicate-postings design D4). */
+	public String jobOf(String id) {
+		return details.jobOf(id).orElse(id);
 	}
 
 	/**
@@ -126,7 +131,8 @@ public class PackBuilder {
 	 * note) is never overwritten. A failure is logged and, so the user can see it, recorded in a folder
 	 * holding job.md and pack.json.
 	 */
-	public void buildQueued(String jobId) {
+	public void buildQueued(String postingId) {
+		String jobId = jobOf(postingId);
 		if (!enabled() || existing(jobId).isPresent()) {
 			return;
 		}
@@ -178,8 +184,8 @@ public class PackBuilder {
 	 * @throws IllegalArgumentException for an unknown job id or variant name
 	 * @throws PackException when packs are off or the CV cannot be prepared
 	 */
-	public Result build(String jobId, String requestedVariant, String suppliedNote) {
-		Staged staged = prepare(jobId, requestedVariant, suppliedNote);
+	public Result build(String postingId, String requestedVariant, String suppliedNote) {
+		Staged staged = prepare(postingId == null ? null : jobOf(postingId), requestedVariant, suppliedNote);
 		try {
 			return commit(staged, false).orElseThrow();
 		}

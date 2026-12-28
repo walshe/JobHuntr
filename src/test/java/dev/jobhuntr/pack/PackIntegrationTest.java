@@ -208,6 +208,28 @@ class PackIntegrationTest {
 	}
 
 	@Test
+	void aCopysIdBuildsItsJobsPackOnce() throws Exception {
+		String job = add("Integration Engineer", "Example Corp");
+		String copy = add("Integration Engineer", "Example Corp");
+
+		JsonNode r = json(jobTools.setJobStatus(List.of(copy), JobStatus.SHORTLISTED, null));
+
+		assertThat(strings(r.get("updated"))).containsExactly(copy);
+		assertThat(strings(r.get("packs_queued"))).containsExactly(copy);
+		awaitIdle();
+		Path folder = PackFolder.find(ROOT, job).orElseThrow();
+		assertThat(folder.getFileName().toString()).endsWith("-" + job);
+		assertThat(PackFolder.find(ROOT, copy)).isEmpty();
+		assertThat(builder.existing(copy)).contains(folder);
+		assertThat(status(job)).isEqualTo("SHORTLISTED");
+
+		// prepare_application with the copy's id rebuilds the job's pack.
+		PackBuilder.Result rebuilt = builder.build(copy, null, "Hi, a note of my own.");
+		assertThat(rebuilt.folder()).isEqualTo(folder);
+		assertThat(Files.readString(folder.resolve("cover-note.md"))).contains("a note of my own");
+	}
+
+	@Test
 	void shortlistingAgainQueuesNothing() throws Exception {
 		String id = add("Platform Engineer", "Example Corp");
 		jobTools.setJobStatus(List.of(id), JobStatus.SHORTLISTED, null);

@@ -86,7 +86,7 @@ class PackFolderTest {
 				"Senior AI Engineer (Contract)", "Acme Ltd", "CONTRACT", "REMOTE", "€600/day", null, null, "EUR", "DAY",
 				new BigDecimal("648.4"), "HIGH", "REGION", List.of("EU", "UK"), null, List.of("Java"), "summary",
 				"Build agentic systems.\n\nSix months, outside IR35.", Instant.now(), Instant.now(), Instant.now(),
-				"SHORTLISTED", List.of(), "v1", List.of());
+				"SHORTLISTED", List.of(), "v1", List.of(), List.of());
 
 		String md = PackFolder.jobMarkdown(d);
 

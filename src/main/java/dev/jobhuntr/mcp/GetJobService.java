@@ -13,7 +13,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * get_job and the {@code job://{id}} resource (mcp-surface spec): the full posting with its description
- * cut to a size the agent chose, its listings, status history and how it was extracted.
+ * cut to a size the agent chose, its listings (its own and its copies'), status history and how it was
+ * extracted. A copy's id returns its job.
  */
 @Service
 public class GetJobService {
@@ -73,7 +74,8 @@ public class GetJobService {
 				new Remote(d.workMode(), d.remoteScope(), d.allowedRegions(), d.tzOverlap()), d.skills(), d.summary(),
 				d.status(), d.firstSeenAt(), d.lastSeenAt(), description, truncated,
 				d.description() == null ? 0 : d.description().length(),
-				List.of(new Listing(d.source(), d.url(), d.postedAt())), d.history(), extraction);
+				d.listings().stream().map(l -> new Listing(l.source(), l.url(), l.postedAt())).toList(), d.history(),
+				extraction);
 	}
 
 	/** The job as markdown for {@code job://{id}}: the same content as get_job, with the whole description. */
@@ -97,12 +99,15 @@ public class GetJobService {
 			md.append("- **Skills:** ").append(String.join(", ", d.skills())).append('\n');
 		}
 		md.append("- **First seen:** ").append(d.firstSeenAt()).append('\n');
-		md.append("- **Listing:** ").append(d.source());
-		if (d.url() != null) {
-			md.append(" — ").append(d.url());
-		}
-		if (d.postedAt() != null) {
-			md.append(" (posted ").append(d.postedAt()).append(')');
+		md.append(d.listings().size() == 1 ? "- **Listing:**" : "- **Listings (" + d.listings().size() + "):**");
+		for (JobDetails.Listing l : d.listings()) {
+			md.append(d.listings().size() == 1 ? " " : "\n  - ").append(l.source());
+			if (l.url() != null) {
+				md.append(" — ").append(l.url());
+			}
+			if (l.postedAt() != null) {
+				md.append(" (posted ").append(l.postedAt()).append(')');
+			}
 		}
 		md.append('\n');
 		if (d.summary() != null) {

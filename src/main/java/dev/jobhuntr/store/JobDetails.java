@@ -11,7 +11,10 @@ import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Reads one posting in full, with its status history (get_job and the job:// resource). */
+/**
+ * Reads one job in full, with its status history and listings (get_job and the job:// resource). A copy's
+ * id reads its job (duplicate-postings change, design D4).
+ */
 @Repository
 public class JobDetails {
 
@@ -20,7 +23,11 @@ public class JobDetails {
 			String currency, String ratePeriod, BigDecimal usdDayEst, String rateConfidence, String remoteScope,
 			List<String> allowedRegions, String tzOverlap, List<String> skills, String summary, String description,
 			Instant postedAt, Instant firstSeenAt, Instant lastSeenAt, String status, List<String> warnings,
-			String extractorVersion, List<StatusEvent> history) {
+			String extractorVersion, List<StatusEvent> history, List<Listing> listings) {
+	}
+
+	/** Where the job is listed: the job's own posting first, then its copies by first seen. */
+	public record Listing(String source, String url, Instant postedAt) {
 	}
 
 	public record StatusEvent(String status, String note, Instant at) {
@@ -32,10 +39,30 @@ public class JobDetails {
 		this.jdbc = jdbc;
 	}
 
-	public Optional<Detail> find(String id) {
-		if (!JobIds.isValid(id)) {
+	/** The job a posting id stands for: its own id, or the job it is a copy of; empty when unknown. */
+	public Optional<String> jobOf(String id) {
+		if (id == null || !JobIds.isValid(id)) {
 			return Optional.empty();
 		}
+		return jdbc.sql("select coalesce(duplicate_of, id) from job_posting where id = :id")
+			.param("id", id)
+			.query(String.class)
+			.optional();
+	}
+
+	public Optional<Detail> find(String postingId) {
+		Optional<String> job = jobOf(postingId);
+		if (job.isEmpty()) {
+			return Optional.empty();
+		}
+		String id = job.get();
+		List<Listing> listings = jdbc.sql("""
+				select source, url, posted_at from job_posting
+				where id = :id or duplicate_of = :id
+				order by (id <> :id), first_seen_at, id""")
+			.param("id", id)
+			.query((rs, n) -> new Listing(rs.getString(1), rs.getString(2), instant(rs.getTimestamp(3))))
+			.list();
 		List<StatusEvent> history = jdbc
 			.sql("select status, note, at from job_status_event where job_id = :id order by at, id")
 			.param("id", id)
@@ -57,7 +84,7 @@ public class JobDetails {
 					rs.getString("summary"), rs.getString("description"), instant(rs.getTimestamp("posted_at")),
 					instant(rs.getTimestamp("first_seen_at")), instant(rs.getTimestamp("last_seen_at")),
 					rs.getString("status"), strings(rs.getArray("extraction_warnings")),
-					rs.getString("extractor_version"), history))
+					rs.getString("extractor_version"), history, listings))
 			.optional();
 	}
 

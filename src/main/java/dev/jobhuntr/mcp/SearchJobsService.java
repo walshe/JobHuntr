@@ -259,7 +259,7 @@ public class SearchJobsService {
 				new Rate(r.rateText(), r.usdDayEst(), r.rateConfidence()),
 				new Remote(r.workMode(), r.remoteScope(), r.allowedRegions(), r.tzOverlap()),
 				r.skills().size() > ROW_SKILLS ? r.skills().subList(0, ROW_SKILLS) : r.skills(), r.summary(),
-				LocalDate.ofInstant(r.firstSeenAt(), ZoneOffset.UTC), r.status(), 1);
+				LocalDate.ofInstant(r.firstSeenAt(), ZoneOffset.UTC), r.status(), r.listings());
 	}
 
 }

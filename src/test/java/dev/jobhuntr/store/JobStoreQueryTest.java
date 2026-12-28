@@ -377,7 +377,8 @@ class JobStoreQueryTest {
 			.param("t", Timestamp.from(p.seen))
 			.query(Long.class)
 			.single();
-		NormalisedPosting posting = new NormalisedPosting(p.title, "Acme", p.engagement, p.workMode, null, null,
+		// A company of its own, so test postings are never copies of each other (duplicate-postings).
+		NormalisedPosting posting = new NormalisedPosting(p.title, "Acme " + seq, p.engagement, p.workMode, null, null,
 				null, null, null, p.usd, p.confidence, p.scope, p.regions, null, p.skills, p.summary, "desc", null,
 				List.of());
 		postings.upsert(rawId, "test", ref, "https://example.test", posting, embedder.embed(posting.embeddingText()),

@@ -27,10 +27,10 @@
 
 ## 3. Reading and status
 
-- [ ] 3.1 Query and `search_jobs`: jobs only; `listings` = 1 + copies
-- [ ] 3.2 `get_job`: a copy's id returns the job; listings of the job and its copies, the job first
-- [ ] 3.3 `set_job_status` and `prepare_application`: a copy's id acts on its job and is reported as given
-- [ ] 3.4 Tests through the tools: search shows one job with its listings, copy ids resolve, a repost of a dismissed job stays hidden
+- [x] 3.1 Query and `search_jobs`: jobs only; `listings` = 1 + copies
+- [x] 3.2 `get_job`: a copy's id returns the job; listings of the job and its copies, the job first
+- [x] 3.3 `set_job_status` and `prepare_application`: a copy's id acts on its job and is reported as given
+- [x] 3.4 Tests through the tools: search shows one job with its listings, copy ids resolve, a repost of a dismissed job stays hidden
 
 ## 4. Finish
 
