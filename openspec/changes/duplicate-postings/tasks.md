@@ -1,7 +1,18 @@
 ## 1. Matching
 
-- [ ] 1.1 `MatchKey`: normalise company, title (category tag, gender markers, punctuation, case) and description; build the key (company form, or no-company form with a description hash). Unit tests from real-looking titles: "(IT) AI Architect (m/w/d)" = "AI Architect (m/f/d)", different companies differ, no-company postings match only with the same description
-- [ ] 1.2 Check the rule on the current data (counts per group, a sample of no-company groups) before wiring it in; record the numbers, not the postings, in this file
+- [x] 1.1 `MatchKey`: normalise company, title (category tag, gender markers, punctuation, case) and description; build the key (company form, or no-company form with a description hash). Unit tests from real-looking titles: "(IT) AI Architect (m/w/d)" = "AI Architect (m/f/d)", different companies differ, no-company postings match only with the same description
+- [x] 1.2 Check the rule on the current data (counts per group, a sample of no-company groups) before wiring it in; record the numbers, not the postings, in this file
+
+  Result (2026-12-28, 1,099 postings, after the review fixes): 86 duplicate groups, 169 copies, so 930
+  jobs after linking (the first version of the rule gave 87 and 170). Largest
+  groups 28, 14, 11, 8, 8, 8. All groups are within one source. Only 1 no-company group matches (same
+  description); 19 no-company titles stay apart because their descriptions differ, as intended. 1 group
+  has a status other than NEW, mixed with NEW copies. Of 86 company groups, 11 have identical text
+  and 75 differ: mostly a city or salary line added, or the same company reposting the role, reworded,
+  in a later monthly thread. One doubtful group (a generic "Software Engineer" title where one member
+  looks like another listing) is the risk named in the design, and its listings stay visible. The
+  title-only count in the proposal (233) was higher because it ignored engagement and merged postings
+  without a company.
 
 ## 2. Storage
 

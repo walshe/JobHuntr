@@ -25,9 +25,18 @@ collapsing only in search (status stays per copy, so reposts of a dismissed job 
 - with a company: `c:` + normalised company + `|` + normalised title + `|` + engagement;
 - without one: `d:` + normalised title + `|` + engagement + `|` + a hash of the normalised description.
 
-Normalising: lower case; a leading bracketed category tag ("(IT)", "(Engineering)") and gender markers
-("(m/w/d)", "(m/f/d)", "(f/m/x)", "(w/m/d)" and similar) removed; anything that is not a letter or
-digit removed. The key is indexed, so matching is one lookup. *Alternative:* computing it in SQL at
+Normalising: lower case; a leading source category tag from a fixed list ("(IT)", "(Engineering)", …,
+so "(Senior)" stays) and gender markers ("(m/w/d)", "(m/f/d)", "(f/m/x)", "(h/f)" and similar)
+removed; "#" and "+" turned into words (so C#, C++ and C differ); anything else that is not a letter or
+digit removed, after Unicode normalisation (NFKC), so accents written either way agree. Gender markers
+also cover square brackets, Dutch "(m/v/x)", Spanish "(h/m)" and word forms such as "(m/w/div)",
+"(gn)" and "(all genders)". The description hash uses the same normalisation, keeping words apart.
+Word gaps in the company and title are removed on purpose, so "Back-End" and "Backend" agree; a
+collision such as "AB Consulting" against "ABCon Sulting" needs the same title and engagement as well,
+and is accepted. A placeholder company ("unknown", "Confidential …", "Stealth …", "Our client …", "Various") counts as no company,
+and a posting with neither a company nor a description gets no key, so it never matches: its title
+alone cannot tell jobs apart. Wrongly merging two jobs hides one of them, so the rule errs towards
+keeping postings apart. The key is indexed, so matching is one lookup. *Alternative:* computing it in SQL at
 query time: the rule is easier to test in Java and the same code serves the migration.
 
 ### D3. Linking happens when a posting is written
@@ -51,7 +60,10 @@ V2 only adds the columns and index.
 ## Risks / Trade-offs
 
 - A company that posts two different openings with the same title and engagement (for example two
-  identical contractor roles in two teams) becomes one job. The listings show both links, so the user
+  identical contractor roles in two teams) becomes one job. The same holds for a recruitment agency
+  posting under its own name for two clients: chosen on purpose (agency groups are 7 of 86 on the
+  current data, with 53-97% of their description words shared, and requiring the same text would drop
+  them all). The listings show both links, so the user
   can still see them; the status covers both.
 - Postings without a company and with slightly different descriptions stay apart, so a few duplicates
   remain.
