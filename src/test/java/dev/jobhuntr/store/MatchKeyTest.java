@@ -38,12 +38,31 @@ class MatchKeyTest {
 	@Test
 	void onlyRealGenderMarkersAreRemoved() {
 		for (String marker : new String[] { "(m/w/d)", "(w/m/d)", "(d/m/w)", "(m/f/d)", "(f/m/d)", "(f/m/x)",
-				"(d/f/m)", "(h/f)", "(m/f)", "(m/w/x/d)", "( M / W / D )" }) {
+				"(d/f/m)", "(h/f)", "(m/f)", "(m/w/x/d)", "( M / W / D )", "[m/w/d]", "(m/v/x)", "(m/v)", "(h/m)",
+				"(m/w/div)", "(gn)", "(all genders)", "[divers]" }) {
 			assertThat(MatchKey.title("Test Engineer " + marker)).as(marker).isEqualTo("testengineer");
 		}
 		for (String abbreviation : new String[] { "(H/W)", "(S/W)", "(F/D)", "(D/X)", "(M/M)", "(W/F/H)" }) {
 			assertThat(MatchKey.title("Test Engineer " + abbreviation)).as(abbreviation).isNotEqualTo("testengineer");
 		}
+	}
+
+	@Test
+	void accentsWrittenEitherWayAgree() {
+		String composed = "M\u00fcller GmbH";
+		String decomposed = "Mu\u0308ller GmbH";
+		assertThat(MatchKey.of(decomposed, "Entwickler", "CONTRACT", "x"))
+			.isEqualTo(MatchKey.of(composed, "Entwickler", "CONTRACT", "y"));
+		assertThat(MatchKey.of(null, "Entwickler", "CONTRACT", "Gr\u00fc\u00dfe aus K\u00f6ln."))
+			.isEqualTo(MatchKey.of(null, "Entwickler", "CONTRACT", "Gru\u0308\u00dfe\u00a0aus Ko\u0308ln"));
+	}
+
+	@Test
+	void descriptionPunctuationAndSpacesDoNotMatter() {
+		String a = MatchKey.of(null, "Analyst", "CONTRACT", "We\u2019re hiring \u2013 apply now.");
+		assertThat(MatchKey.of(null, "Analyst", "CONTRACT", "we're hiring - apply\u00a0now")).isEqualTo(a);
+		// Words stay apart in the description.
+		assertThat(MatchKey.of(null, "Analyst", "CONTRACT", "were hiring apply now")).isNotEqualTo(a);
 	}
 
 	@Test
@@ -60,7 +79,8 @@ class MatchKeyTest {
 	void placeholderCompaniesCountAsNoCompany() {
 		for (String placeholder : new String[] { "unknown", "N/A", "Confidential", "Confidential Healthcare AI Startup",
 				"Stealth", "stealth name", "Undisclosed", "Undisclosed Client", "Unknown Company", "Private Client",
-				"Our Client", "Not Specified", "Not Provided", "Unnamed", "Hidden" }) {
+				"Our Client", "Our Client - Fintech", "Not Specified", "Not Provided", "Unnamed", "Hidden", "Various",
+				"Multiple Clients", "A Leading Bank", "Recruitment Agency", "Company" }) {
 			String a = MatchKey.of(placeholder, "Java Developer", "CONTRACT", "Client one: payments.");
 			String b = MatchKey.of(placeholder, "Java Developer", "CONTRACT", "Client two: trading.");
 			assertThat(a).as(placeholder).startsWith("d:").isNotEqualTo(b);

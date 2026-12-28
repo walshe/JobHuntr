@@ -3,6 +3,7 @@ package dev.jobhuntr.store;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.text.Normalizer;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Set;
@@ -34,19 +35,23 @@ public final class MatchKey {
 
 	/** Company names that stand for "not disclosed": treated as no company. */
 	private static final Pattern PLACEHOLDER_COMPANY = Pattern
-		.compile("^(?:na|none|tbc|tba|hidden|private|client|ourclient|privateclient|"
-				+ "(?:unknown|undisclosed|notdisclosed|notstated|notspecified|notprovided|confidential|stealth|"
-				+ "anonymous|unnamed|privatelyheld).*)$");
+		.compile("^(?:na|none|tbc|tba|hidden|private|client|clients|privateclient|various|company|employer|"
+				+ "recruitmentagency|(?:unknown|undisclosed|notdisclosed|notstated|notspecified|notprovided|"
+				+ "confidential|stealth|anonymous|unnamed|privatelyheld|ourclient|aclient|multiple|aleading).*)$");
 
 	/**
 	 * A candidate gender marker: two to four single letters separated by slashes. Only the forms in
 	 * {@link #isGenderMarker} are removed, so "(H/W)" (hardware) stays.
 	 */
-	private static final Pattern GENDER = Pattern.compile("(?i)\\(\\s*([a-z](?:\\s*/\\s*[a-z]){1,3})\\s*\\)");
+	private static final Pattern GENDER = Pattern
+		.compile("(?i)[(\\[]\\s*([a-z](?:\\s*/\\s*[a-z]){1,3})\\s*[)\\]]");
 
-	private static final Pattern NOT_LETTER_OR_DIGIT = Pattern.compile("[^\\p{L}\\p{N}]+");
+	/** Gender markers written as words: "(m/w/div)", "(gn)", "(all genders)", "[divers]". */
+	private static final Pattern GENDER_WORDS = Pattern
+		.compile("(?i)[(\\[]\\s*(?:all\\s+genders|gn|divers|m\\s*/\\s*w\\s*/\\s*div(?:ers)?)\\s*[)\\]]");
 
-	private static final Pattern SPACE = Pattern.compile("\\s+");
+	/** Combining marks are kept, so vowel signs in Indic or Thai titles still tell words apart. */
+	private static final Pattern NOT_LETTER_OR_DIGIT = Pattern.compile("[^\\p{L}\\p{M}\\p{N}]+");
 
 	private MatchKey() {
 	}
@@ -82,13 +87,15 @@ public final class MatchKey {
 			return "";
 		}
 		String t = CATEGORY.matcher(title).replaceFirst("");
+		t = GENDER_WORDS.matcher(t).replaceAll(" ");
 		t = GENDER.matcher(t).replaceAll(m -> isGenderMarker(m.group(1)) ? " " : Matcher.quoteReplacement(m.group()));
 		return plain(t);
 	}
 
 	/**
-	 * Whether slash-separated letters are a gender marker: "m/f", "m/w", "h/f" and their reversals, or
-	 * three or four letters with a third option ("d" or "x") and at least one of m, w, f, all different.
+	 * Whether slash-separated letters are a gender marker: "m/f", "m/w", "h/f", "m/v", "h/m" and their
+	 * reversals, or three or four different letters with a third option ("d" or "x") and at least one of
+	 * m, w, f, v ("v" being Dutch "vrouw").
 	 */
 	static boolean isGenderMarker(String letters) {
 		String s = letters.toLowerCase(Locale.ROOT).replaceAll("[\\s/]", "");
@@ -96,23 +103,34 @@ public final class MatchKey {
 			return false;
 		}
 		if (s.length() == 2) {
-			return Set.of("mf", "fm", "mw", "wm", "hf", "fh").contains(s);
+			return Set.of("mf", "fm", "mw", "wm", "hf", "fh", "mv", "vm", "hm", "mh").contains(s);
 		}
-		return s.matches("[mwfdxh]+") && (s.contains("d") || s.contains("x")) && s.matches(".*[mwf].*");
+		return s.matches("[mwfdxhv]+") && (s.contains("d") || s.contains("x")) && s.matches(".*[mwfv].*");
 	}
 
-	/** Lower case, letters and digits only; "#" and "+" become words, so C#, C++ and C stay apart. */
+	/**
+	 * Unicode-normalised (NFKC, so composed and decomposed accents agree), lower case, letters and digits
+	 * only; "#" and "+" become words, so C#, C++ and C stay apart. Word gaps are removed too, so "Back-End"
+	 * and "Backend" agree.
+	 */
 	static String plain(String s) {
 		if (s == null) {
 			return "";
 		}
-		String t = s.toLowerCase(Locale.ROOT).replace("#", " sharp ").replace("+", " plus ");
+		String t = Normalizer.normalize(s, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
+		t = t.replace("#", " sharp ").replace("+", " plus ");
 		return NOT_LETTER_OR_DIGIT.matcher(t).replaceAll("");
 	}
 
-	/** A short hash of the description with case and whitespace ignored. */
+	/**
+	 * A short hash of the description, normalised like {@link #plain} except that words stay apart: case,
+	 * punctuation, accents written either way and any kind of space are ignored.
+	 */
 	static String hash(String description) {
-		String d = description == null ? "" : SPACE.matcher(description.toLowerCase(Locale.ROOT)).replaceAll(" ").strip();
+		String d = description == null ? ""
+				: NOT_LETTER_OR_DIGIT.matcher(Normalizer.normalize(description, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT))
+					.replaceAll(" ")
+					.strip();
 		try {
 			byte[] h = MessageDigest.getInstance("SHA-256").digest(d.getBytes(StandardCharsets.UTF_8));
 			return HexFormat.of().formatHex(h, 0, 8);

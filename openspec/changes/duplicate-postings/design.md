@@ -28,7 +28,12 @@ collapsing only in search (status stays per copy, so reposts of a dismissed job 
 Normalising: lower case; a leading source category tag from a fixed list ("(IT)", "(Engineering)", …,
 so "(Senior)" stays) and gender markers ("(m/w/d)", "(m/f/d)", "(f/m/x)", "(h/f)" and similar)
 removed; "#" and "+" turned into words (so C#, C++ and C differ); anything else that is not a letter or
-digit removed. A placeholder company ("unknown", "Confidential …", "Stealth …") counts as no company,
+digit removed, after Unicode normalisation (NFKC), so accents written either way agree. Gender markers
+also cover square brackets, Dutch "(m/v/x)", Spanish "(h/m)" and word forms such as "(m/w/div)",
+"(gn)" and "(all genders)". The description hash uses the same normalisation, keeping words apart.
+Word gaps in the company and title are removed on purpose, so "Back-End" and "Backend" agree; a
+collision such as "AB Consulting" against "ABCon Sulting" needs the same title and engagement as well,
+and is accepted. A placeholder company ("unknown", "Confidential …", "Stealth …", "Our client …", "Various") counts as no company,
 and a posting with neither a company nor a description gets no key, so it never matches: its title
 alone cannot tell jobs apart. Wrongly merging two jobs hides one of them, so the rule errs towards
 keeping postings apart. The key is indexed, so matching is one lookup. *Alternative:* computing it in SQL at
