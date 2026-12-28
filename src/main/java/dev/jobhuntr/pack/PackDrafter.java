@@ -188,7 +188,8 @@ public class PackDrafter {
 				problems.addAll(check.skillProblems(p.role(), null, in.job().skills(), in.material()));
 			}
 			if (problems.isEmpty()) {
-				return new Draft(p.role(), noteWanted ? p.note() : null, attempt, warnings, PROMPT_VERSION, modelName);
+				return new Draft(p.role(), noteWanted ? signed(p.note(), in.profile()) : null, attempt, warnings,
+						PROMPT_VERSION, modelName);
 			}
 		}
 		warnings.add(noteWanted
@@ -293,6 +294,23 @@ public class PackDrafter {
 		}
 		b.append(">>>");
 		return b.toString();
+	}
+
+	/**
+	 * The note ending with the candidate's name on its own line: the prompt asks for it, but a model may
+	 * leave it out. Unchanged when there is no name or the last line already is the name.
+	 */
+	static String signed(String note, CandidateProfile profile) {
+		if (note == null || profile == null || profile.name() == null || profile.name().isBlank()) {
+			return note;
+		}
+		String name = profile.name().strip();
+		String body = note.stripTrailing();
+		String[] lines = body.split("\\R");
+		if (lines[lines.length - 1].strip().equalsIgnoreCase(name)) {
+			return note;
+		}
+		return body + "\n\n" + name;
 	}
 
 	record Parsed(String role, String note, String problem) {

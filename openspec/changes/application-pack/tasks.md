@@ -42,9 +42,9 @@ findings in `spike-notes.md` without personal content.
 
 ## 6. End-to-end and docs
 
-- [ ] 6.1 Manual run with the user's real CVs: shortlist two jobs (one AI, one agentic) from Claude Code, check the folders, the chosen variants, the PDFs and the notes; then rewrite one note through Claude and `prepare_application`
-- [ ] 6.2 README: setting up CV variants in `profile.yaml`, LibreOffice, where packs go, what the truthfulness check does and doesn't catch
-- [ ] 6.3 `.env.example`: `JOBHUNTR_APPLICATIONS_DIR`, `JOBHUNTR_SOFFICE`. A commented `cv_variants` example in the profile example, with fictional values
+- [x] 6.1 Manual run with the user's real CVs: shortlist two jobs (one AI, one agentic) from Claude Code, check the folders, the chosen variants, the PDFs and the notes; then rewrite one note through Claude and `prepare_application`
+- [x] 6.2 README: setting up CV variants in `profile.yaml`, LibreOffice, where packs go, what the truthfulness check does and doesn't catch
+- [x] 6.3 `.env.example`: `JOBHUNTR_APPLICATIONS_DIR`, `JOBHUNTR_SOFFICE`. A commented `cv_variants` example in the profile example, with fictional values
 - [x] 6.4 Scope test: with OAuth on, a `jobs:read` token calling `prepare_application` is refused naming `jobs:write` (extend `McpScopeTest`)
-- [ ] 6.5 `openspec validate application-pack`; full test suite green
-- [ ] 6.6 Update AGENTS.md: the `application` package, the new env vars, the personal files that must never be committed (CVs, the profile snapshot, packs), and the "Current work in progress" line
+- [x] 6.5 `openspec validate application-pack`; full test suite green
+- [x] 6.6 Update AGENTS.md: the `application` package, the new env vars, the personal files that must never be committed (CVs, the profile snapshot, packs), and the "Current work in progress" line

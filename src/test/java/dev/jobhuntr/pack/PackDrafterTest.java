@@ -79,6 +79,20 @@ class PackDrafterTest {
 	}
 
 	@Test
+	void draftedNoteWithoutTheNameIsSigned() {
+		// Seen in the manual run: the model sometimes leaves the sign-off out.
+		PackDrafter.Draft d = drafter("""
+				{"role": "Backend Engineer", "cover_note": "Hi,\\n\\nI have built payments systems in Java with Kafka."}""")
+			.draft(INPUT);
+		assertThat(d.coverNote()).isEqualTo("Hi,\n\nI have built payments systems in Java with Kafka.\n\nAlex Example");
+
+		assertThat(PackDrafter.signed("Hi,\n\nText.\n\nalex example\n", PROFILE)).isEqualTo("Hi,\n\nText.\n\nalex example\n");
+		CandidateProfile unnamed = new CandidateProfile("IE", null, null, null, null, List.of("java"), null, null, null,
+				null, null);
+		assertThat(PackDrafter.signed("Hi,\n\nText.", unnamed)).isEqualTo("Hi,\n\nText.");
+	}
+
+	@Test
 	void inventedSkillIsRetriedThenDropped() {
 		// Spec scenario "Invented skill caught".
 		PackDrafter.Draft d = drafter(RUST, RUST).draft(INPUT);
