@@ -50,11 +50,15 @@ The system SHALL support one or more CV variants declared in the profile, each w
 - **THEN** the "ai" variant SHALL be used regardless of scores
 
 ### Requirement: Headline edit preserves the CV
-The system SHALL copy the chosen variant's `.docx`, find the first paragraph (in the body, tables or headers) whose text equals the variant's configured headline ignoring surrounding whitespace, and replace that paragraph's text with the new headline while keeping the formatting of its first run. The new headline SHALL be the drafted role followed by the variant's headline from its first `|` onwards, unchanged and with its spacing; when the variant's headline has no `|`, the new headline SHALL be the role alone. No other content of the document SHALL change. When the headline is not found, the build SHALL fail with a message naming the variant and the headline text it looked for.
+The system SHALL copy the chosen variant's `.docx`, find every paragraph (in the body, tables, headers or footers) whose text equals the variant's configured headline ignoring surrounding whitespace, and replace each such paragraph's text with the new headline while keeping the formatting of its first run that holds text, keeping tabs as tabs and keeping runs that hold no text. The new headline SHALL be the drafted role followed by the variant's headline from its first `|` onwards, unchanged and with its spacing; when the variant's headline has no `|`, the new headline SHALL be the role alone. No other content of the document SHALL change. When the headline is not found, the build SHALL fail with a message naming the variant and the headline text it looked for.
 
 #### Scenario: Headline replaced
 - **WHEN** the variant's .docx has the paragraph "Software Engineer  |  Payments Systems, Go, Postgres" split across two runs, bold, and the drafted role is "Platform Engineer"
 - **THEN** the copied .docx SHALL have one bold run reading "Platform Engineer  |  Payments Systems, Go, Postgres" in that paragraph and every other paragraph unchanged
+
+#### Scenario: Headline repeated in a page header
+- **WHEN** the configured headline appears in the body and again in a page header
+- **THEN** both SHALL carry the new headline
 
 #### Scenario: Headline without specialities
 - **WHEN** the variant's headline is "Senior Software Engineer" with no `|` and the drafted role is "Senior Platform Engineer"

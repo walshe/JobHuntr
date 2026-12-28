@@ -61,9 +61,13 @@ reports problems as warnings rather than refusing, because the user is in the lo
 
 ### D3. Edit the `.docx` with Apache POI, finding the headline by its text
 Each CV variant in `profile.yaml` declares its `.docx` path and its current `headline` text. The
-builder copies the `.docx`, finds the first paragraph whose text equals the configured headline
-(ignoring surrounding whitespace; searching body paragraphs, tables and headers), replaces the text
-in the first run and empties the paragraph's other runs, so the first run's formatting is kept. If
+builder copies the `.docx`, finds every paragraph whose text equals the configured headline
+(ignoring surrounding whitespace; searching body paragraphs, tables, headers and footers, since a CV
+may repeat its headline in a page header), puts the text in the first run that holds text and removes
+the paragraph's other text runs, so that run's formatting is kept. Tabs stay tab elements, and runs
+without text (an icon, a field) are kept. Leading whitespace is kept. A headline partly inside a content
+control or field is refused with a message rather than edited. Group 3's review added these cases;
+the user's CVs need none of them. If
 the headline is not found, the build fails with a message naming the variant and the text it looked
 for.
 
@@ -85,7 +89,9 @@ build result carries a warning saying how to install or configure LibreOffice.
 
 The converter runs with its own LibreOffice profile (`-env:UserInstallation=` a folder under the
 applications root), so it neither clashes with a LibreOffice window the user has open nor touches
-their settings, and conversions run one at a time (the pack worker is single-threaded already).
+their settings, and conversions run one at a time (the pack worker is single-threaded already). After a timeout or an
+interrupt the converter is killed with its child processes (on Linux the work is done by a child
+`soffice.bin`), since a survivor would hold the profile and block every later conversion.
 
 Spike findings (tasks 1.3–1.4, 2026-12-26): the user's own PDFs were exported from LibreOffice, so
 LibreOffice is their tool already. It keeps fonts, colours, tab-aligned dates and all links, takes
@@ -104,7 +110,8 @@ its PDF with the **unedited `.docx` rendered by the same converter**, never with
 The builder embeds each variant's `description` plus `headline` with the existing local embedder and
 picks the variant whose embedding is most similar to the posting's stored embedding. The choice, and
 the scores, are recorded in the pack. `prepare_application` takes an optional `cv_variant` to
-override it. With one variant configured, it is always used.
+override it. With one variant configured, it is always used. If the embedder fails or the posting has
+no embedding, a requested variant is still used, and otherwise the first variant, with a warning.
 
 - *Alternative: ask the LLM to choose.* Costs a call, less predictable, and harder to test.
 - *Alternative: rules on job skills (e.g. "agent" in the title).* Brittle and needs maintaining.
@@ -131,7 +138,10 @@ vary, so that is not a guarantee, and the builder also checks the result after r
 the PDF must have as many pages as the unedited `.docx` rendered by the same converter. If either
 check fails, the role is drafted once more with the problem named; if it still fails, the CV keeps the
 variant's original headline and the result says why. Without a converter the check is skipped and
-only the length rule applies.
+only the length rule applies. "One line" means one extracted line of the PDF is exactly the headline
+(whitespace and ligatures ignored): containing it is not enough, since a role-only headline can also
+appear in an experience entry. A CV with other text on the headline's line would fail the check and
+keep its original headline, which is the safe way to be wrong.
 
 - *Alternative: rewrite the whole line, specialities included, to suit the job.* Better fit, more room
   for drift, and the line may wrap. Possible later, after reviewing real packs.

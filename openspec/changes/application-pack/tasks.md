@@ -18,13 +18,13 @@ findings in `spike-notes.md` without personal content.
 
 ## 3. Pack building blocks
 
-- [ ] 3.1 Add Apache POI; a test helper that generates a fictional `.docx` with a headline split across runs, a table and a header
-- [ ] 3.2 `HeadlineEditor`: copy, find, replace, keep formatting; fail with variant name and text when not found. Tests per the spec scenarios, including "no other content changes"
-- [ ] 3.3 `PdfRenderer` with LibreOffice headless (spike decision): `JOBHUNTR_SOFFICE` and the PATH / app bundle lookup, its own LibreOffice profile, one conversion at a time; a missing converter gives a warning, not a failure. Test the missing-converter path; skip the real conversion when no converter is installed
-- [ ] 3.4 `ProfileSnapshot`: read the file named by `cv_snapshot` on each build; warn and carry on from profile.yaml when it is unset or unreadable. Never writes it. Tests with a fictional snapshot
-- [ ] 3.5 `VariantChooser`: embeddings of description and headline against the posting embedding; requested variant wins; one variant always chosen. Test the agentic-vs-AI scenario with the real local embedder
-- [ ] 3.6 `PackFolder`: root from `JOBHUNTR_APPLICATIONS_DIR` with `~` expanded, folder naming and length limit, lookup by job id suffix, file names with the profile name, `job.md`, `pack.json`. Tests per the naming scenarios
-- [ ] 3.7 `LayoutCheck` (design D6b), reading the PDF with Apache PDFBox: from a rendered PDF, whether the headline is one line and the page count equals the unedited render's. Tests with fictional CVs, including a role that wraps
+- [x] 3.1 Add Apache POI; a test helper that generates a fictional `.docx` with a headline split across runs, a table and a header
+- [x] 3.2 `HeadlineEditor`: copy, find, replace, keep formatting; fail with variant name and text when not found. Tests per the spec scenarios, including "no other content changes"
+- [x] 3.3 `PdfRenderer` with LibreOffice headless (spike decision): `JOBHUNTR_SOFFICE` and the PATH / app bundle lookup, its own LibreOffice profile, one conversion at a time; a missing converter gives a warning, not a failure. Test the missing-converter path; skip the real conversion when no converter is installed
+- [x] 3.4 `ProfileSnapshot`: read the file named by `cv_snapshot` on each build; warn and carry on from profile.yaml when it is unset or unreadable. Never writes it. Tests with a fictional snapshot
+- [x] 3.5 `VariantChooser`: embeddings of description and headline against the posting embedding; requested variant wins; one variant always chosen. Test the agentic-vs-AI scenario with the real local embedder
+- [x] 3.6 `PackFolder`: root from `JOBHUNTR_APPLICATIONS_DIR` with `~` expanded, folder naming and length limit, lookup by job id suffix, file names with the profile name, `job.md`, `pack.json`. Tests per the naming scenarios
+- [x] 3.7 `LayoutCheck` (design D6b), reading the PDF with Apache PDFBox: from a rendered PDF, whether the headline is one line and the page count equals the unedited render's. Tests with fictional CVs, including a role that wraps
 
 ## 4. Drafting and the truthfulness check (design D6)
 
