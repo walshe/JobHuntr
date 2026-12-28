@@ -168,7 +168,7 @@ public class IngestionRunService {
 				catch (RuntimeException e) {
 					log.error("Could not save counts for source {} in run {}", counts.source, run.runId, e);
 				}
-				if (counts.error != null && !counts.error.startsWith("skipped:") && counts.fetched == 0) {
+				if (RunStep.fetchFailed(counts.error) && counts.fetched == 0) {
 					failedSources++;
 				}
 			}

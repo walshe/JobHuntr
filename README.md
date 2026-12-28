@@ -161,7 +161,7 @@ Fill in:
 
 | Variable | Purpose |
 |---|---|
-| `OPENROUTER_API_KEY` | LLM extraction. Without it, ingestion still fetches but documents wait as PENDING and runs report the missing key. |
+| `OPENROUTER_API_KEY` | LLM extraction. Without it, ingestion still fetches but documents wait as PENDING and runs report the missing key. If OpenRouter rejects it (expired or revoked key, no credits), the run stops extracting and the source's error says what to fix; the documents stay PENDING and are extracted by the first run after you fix it and restart. |
 | `JOBSERVE_JAVA_RSS` | Optional. A personal JobServe RSS feed URL. **Never commit feed URLs**: they carry a personal token. |
 | `JOBSERVE_RSS_2` … `JOBSERVE_RSS_8` | Optional. More JobServe saved-search feeds, one per search. Unset ones are ignored, and a job found by several feeds is stored once. |
 | `WWR_RSS` | We Work Remotely feed. Defaults to the public back-end programming feed. To turn the source off, set `JOBHUNTR_SOURCES_RSS_WEWORKREMOTELY_ENABLED=false` (setting `WWR_RSS` empty also works with mise, but some IDEs and Docker drop empty variables). |

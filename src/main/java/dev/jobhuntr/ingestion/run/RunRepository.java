@@ -68,8 +68,9 @@ public class RunRepository {
 	public Optional<Instant> lastSuccess(String source) {
 		return jdbc.sql("""
 				select max(r.started_at) from ingestion_run r join ingestion_run_source s on s.run_id = r.id
-				 where s.source = :src and s.error is null and r.status = 'DONE'""")
+				 where s.source = :src and (s.error is null or s.error like :notFetch) and r.status = 'DONE'""")
 			.param("src", source)
+			.param("notFetch", RunStep.NOT_A_FETCH_PROBLEM + "%")
 			.query(Timestamp.class)
 			.optional()
 			.map(Timestamp::toInstant);

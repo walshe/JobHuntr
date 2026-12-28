@@ -80,15 +80,22 @@ public class LlmExtractor implements Extractor {
 	}
 
 	/**
-	 * @param retryable the call itself failed (rate limit, server error, timeout, network): worth trying
-	 * again in a later run, unlike an answer that was invalid twice
+	 * @param retryable the call itself failed (rate limit, server error, timeout, network, or a settings
+	 * error): the document is worth trying again in a later run, unlike an answer that was invalid twice
+	 * @param settingsError the call failed because of a setting (key, credits, model), so no other call
+	 * in this run can succeed either ({@link LlmFailure})
 	 */
 	public record Outcome(ExtractedPosting posting, int attempts, String error, long promptTokens,
-			long completionTokens, long millis, boolean retryable) {
+			long completionTokens, long millis, boolean retryable, boolean settingsError) {
 
 		public Outcome(ExtractedPosting posting, int attempts, String error, long promptTokens, long completionTokens,
 				long millis) {
-			this(posting, attempts, error, promptTokens, completionTokens, millis, false);
+			this(posting, attempts, error, promptTokens, completionTokens, millis, false, false);
+		}
+
+		public Outcome(ExtractedPosting posting, int attempts, String error, long promptTokens, long completionTokens,
+				long millis, boolean retryable) {
+			this(posting, attempts, error, promptTokens, completionTokens, millis, retryable, false);
 		}
 
 		public boolean ok() {
@@ -122,9 +129,11 @@ public class LlmExtractor implements Extractor {
 					.chatResponse();
 			}
 			catch (RuntimeException e) {
-				// The request failed (the SDK has already retried transient HTTP errors): try in a later run.
-				return new Outcome(null, attempt, "LLM call failed: " + e.getClass().getSimpleName() + ": "
-						+ abbreviate(String.valueOf(e.getMessage()), 300), in, out, System.currentTimeMillis() - start, true);
+				// The request failed (the SDK has already retried transient HTTP errors): try in a later run,
+				// after the user has fixed the setting when it was a settings error.
+				LlmFailure f = LlmFailure.of(e);
+				return new Outcome(null, attempt, f.message(), in, out, System.currentTimeMillis() - start, true,
+						f.settings());
 			}
 			try {
 				Usage usage = resp.getMetadata().getUsage();

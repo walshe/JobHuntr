@@ -220,6 +220,59 @@ class ExtractionServiceTest {
 		assertThat(state(src, "job")).isEqualTo("PENDING");
 	}
 
+	static final LlmExtractor.Outcome EXPIRED_KEY = new LlmExtractor.Outcome(null, 1,
+			LlmFailure.of(LlmFailureTest.status(401)).message(), 0, 0, 0, true, true);
+
+	@Test
+	void expiredKeyStopsTheRunReportsOnceAndKeepsEverythingPending() {
+		String a = source();
+		String b = source();
+		for (int i = 0; i < 6; i++) {
+			store(a, "job" + i, "<p>job " + i + "</p>");
+			store(b, "job" + i, "<p>job " + i + "</p>");
+		}
+		java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+		Scripted e = new Scripted(d -> {
+			calls.incrementAndGet();
+			return EXPIRED_KEY;
+		});
+		ExtractionService svc = service(e, true);
+		SourceCounts countsA = new SourceCounts(a);
+
+		List<String> problemsA = svc.afterFetch("run_key", countsA, m -> {
+		});
+		int callsAfterA = calls.get();
+		List<String> problemsB = svc.afterFetch("run_key", new SourceCounts(b), m -> {
+		});
+
+		// The pool has 2 threads: at most the calls already started are made, then nothing more.
+		assertThat(callsAfterA).isBetween(1, 2);
+		assertThat(calls.get()).as("no call for the next source in the same run").isEqualTo(callsAfterA);
+		assertThat(problemsA).singleElement()
+			.asString()
+			.startsWith("extraction stopped: OpenRouter rejected the API key")
+			.contains("OPENROUTER_API_KEY", "6 documents stay PENDING");
+		assertThat(problemsB).singleElement().asString().contains("OPENROUTER_API_KEY", "6 documents stay PENDING");
+		assertThat(countsA.failed).isZero();
+		for (int i = 0; i < 6; i++) {
+			assertThat(state(a, "job" + i)).isEqualTo("PENDING");
+			assertThat(state(b, "job" + i)).isEqualTo("PENDING");
+		}
+		List<String> errors = jdbc.sql("select error from raw_document where source = :s and error is not null")
+			.param("s", a)
+			.query(String.class)
+			.list();
+		assertThat(errors).isNotEmpty().allSatisfy(err -> assertThat(err).contains("API key").doesNotContain("temporary"));
+
+		// After the fix (a new run): everything is extracted, nothing to re-extract.
+		e.fn = d -> ok("Java contractor", 90.0);
+		SourceCounts fixed = new SourceCounts(a);
+		assertThat(svc.afterFetch("run_fixed", fixed, m -> {
+		})).isEmpty();
+		assertThat(fixed.extracted).isEqualTo(6);
+		assertThat(state(a, "job0")).isEqualTo("DONE");
+	}
+
 	@Test
 	void nativeLibraryErrorMarksTheDocumentFailed() {
 		String src = source();
