@@ -17,7 +17,7 @@
 ## 2. Storage
 
 - [x] 2.1 Flyway V2: `job_posting.duplicate_of` (references job_posting, nullable) and `match_key` (indexed)
-- [x] 2.2 `PostingStore.upsert`: compute the key; link to the earliest job with the same key, or become a job; relink on re-extraction when the key changes
+- [x] 2.2 `PostingStore.upsert`: compute the key and regroup it (triaged posting, else earliest first seen, is the job); on re-extraction with a changed key, regroup the old key too
 - [x] 2.3 One-off backfill at startup, recorded so it runs once: keys for every posting, groups linked, the job being the posting with a non-NEW status (latest change) or else the earliest first seen
 - [x] 2.4 Tests (Testcontainers): copies linked on insert, no-company rule, re-extraction relink, backfill picks the job with a status
 

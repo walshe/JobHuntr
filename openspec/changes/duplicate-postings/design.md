@@ -40,10 +40,13 @@ keeping postings apart. The key is indexed, so matching is one lookup. *Alternat
 query time: the rule is easier to test in Java and the same code serves the migration.
 
 ### D3. Linking happens when a posting is written
-On insert (and on re-extraction, when the key changes): if a job with the same key exists, the posting
-becomes its copy; otherwise it is a job. Among several candidates the job is the earliest first seen.
-When a job's key changes on re-extraction and it has copies, the copies stay linked until their own
-next write; this is rare and harmless.
+On insert, and on re-extraction when the key changes, the group of the new key is *regrouped*: one
+posting with that key becomes the job and the rest its copies. When the key changed, the group it left
+is regrouped too, so the posting's former copies are re-homed by their own key and links stay one
+level deep. One rule picks the job everywhere (here and in the backfill): a posting already triaged
+(status other than NEW, the most recent change winning), otherwise the earliest first seen. So linking
+never hides a shortlisted or dismissed job behind a NEW one. A transaction advisory lock serialises
+linking, so two copies written at once cannot both become the job.
 
 ### D4. Status lives on the job; copy ids resolve
 `search_jobs` filters `duplicate_of is null`. `listings` = 1 + number of copies. `get_job`,
@@ -52,10 +55,11 @@ report the id as the caller gave it (so a batch result still lines up with its i
 whatever status it had when linked, but it is never shown or used.
 
 ### D5. Backfill in a Java migration step, not SQL
-The match key needs the Java normaliser, so a startup step (run once, recorded in a small table, like
-the re-extraction requeue) computes keys for every posting and links groups: the job is the posting
-with a status other than NEW (most recent status event wins), otherwise the earliest first seen. Flyway
-V2 only adds the columns and index.
+The match key needs the Java normaliser, so a startup step keys every posting that has no key and
+regroups the keys it touched, by the D3 rule. It works only on postings without a key, so after the
+first startup it has nothing to do (no bookkeeping table). Postings extracted after the upgrade but
+before the backfill runs are in the regrouped groups too, so an older triaged posting still wins.
+Flyway V2 only adds the columns and indexes.
 
 ## Risks / Trade-offs
 

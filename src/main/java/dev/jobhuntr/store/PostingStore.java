@@ -2,6 +2,8 @@ package dev.jobhuntr.store;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
 
 import dev.jobhuntr.embedding.LocalEmbedder;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -104,39 +106,58 @@ public class PostingStore {
 	}
 
 	/**
-	 * Links a just-written posting (design D3). Unchanged key: nothing to do. Otherwise the posting becomes
-	 * a copy of the earliest-seen job with its key, taking its own copies along so links stay one level
-	 * deep, or becomes a job when there is none.
+	 * Links a just-written posting (design D3). Unchanged key: nothing to do. Otherwise the posting's new
+	 * group and the group it left are both regrouped, so its former copies are re-homed by their own key
+	 * and links stay one level deep.
 	 */
 	void link(String id, String key) {
-		jdbc.sql("select 1 from pg_advisory_xact_lock(:lock)").param("lock", LINK_LOCK).query(Integer.class).single();
-		String current = jdbc.sql("select match_key from job_posting where id = :id")
+		lock();
+		List<String> found = jdbc.sql("select match_key from job_posting where id = :id")
 			.param("id", id)
-			.query(String.class)
-			.optional()
-			.orElse(null);
+			.query((rs, n) -> rs.getString(1))
+			.list();
+		String current = found.isEmpty() ? null : found.getFirst();
 		if (key.equals(current)) {
 			return;
 		}
 		jdbc.sql("update job_posting set match_key = :key where id = :id").param("key", key).param("id", id).update();
-		String job = jdbc.sql("""
-				select id from job_posting
-				where match_key = :key and duplicate_of is null and id <> :id
-				order by first_seen_at, id limit 1""")
-			.param("key", key)
-			.param("id", id)
-			.query(String.class)
-			.optional()
-			.orElse(null);
-		if (job == null) {
-			jdbc.sql("update job_posting set duplicate_of = null where id = :id").param("id", id).update();
-		}
-		else {
-			jdbc.sql("update job_posting set duplicate_of = :job where id = :id or duplicate_of = :id")
-				.param("job", job)
-				.param("id", id)
-				.update();
+		regroup(key);
+		if (current != null) {
+			regroup(current);
 		}
 	}
 
+	/** Takes the linking lock for the rest of the transaction. */
+	void lock() {
+		jdbc.sql("select 1 from pg_advisory_xact_lock(:lock)").param("lock", LINK_LOCK).query(Integer.class).single();
+	}
+
+	/**
+	 * Makes one posting with this key the job and the others its copies; returns the number of copies.
+	 * The job is the one already triaged (status other than NEW, the most recent change winning),
+	 * otherwise the earliest first seen, so linking never hides a shortlisted or dismissed job behind a
+	 * NEW one.
+	 */
+	int regroup(String key) {
+		return jdbc.sql("""
+				with job as (
+				  select p.id from job_posting p
+				  where p.match_key = :key
+				  order by (p.status = 'NEW'),
+				    case when p.status <> 'NEW'
+				      then (select max(e.at) from job_status_event e where e.job_id = p.id) end desc nulls last,
+				    p.first_seen_at, p.id
+				  limit 1)
+				update job_posting p
+				set duplicate_of = nullif((select id from job), p.id)
+				where p.match_key = :key
+				returning p.duplicate_of""")
+			.param("key", key)
+			.query((rs, n) -> rs.getString(1))
+			.list()
+			.stream()
+			.filter(Objects::nonNull)
+			.mapToInt(x -> 1)
+			.sum();
+	}
 }

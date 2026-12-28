@@ -101,11 +101,15 @@ class DuplicateLinkTest {
 		assertThat(duplicateOf(job)).isNull();
 		assertThat(duplicateOf(copy)).isEqualTo(job);
 
-		// The job now reads as a Kotlin role: it becomes a copy of that job and takes its copy along.
+		// The job now reads as a Kotlin role, whose job is shortlisted: it joins that job (the triaged one
+		// stays the job, though this posting was seen first), and its Java copy becomes the Java job.
+		status(other, "SHORTLISTED", 4);
 		rewrite(raw, "Acme", "Kotlin Developer", "CONTRACT", "x");
+		assertThat(duplicateOf(other)).isNull();
 		assertThat(duplicateOf(job)).isEqualTo(other);
-		assertThat(duplicateOf(copy)).isEqualTo(other);
 		assertThat(duplicateOf(otherCopy)).isEqualTo(other);
+		assertThat(duplicateOf(copy)).isNull();
+		assertThat(duplicateOf(write("Acme", "Java Developer", "CONTRACT", "z", 5))).isEqualTo(copy);
 
 		// A copy whose key no longer matches anything becomes a job of its own.
 		rewrite(rawOf(otherCopy), "Acme", "Scala Developer", "CONTRACT", "y");
@@ -141,7 +145,35 @@ class DuplicateLinkTest {
 	}
 
 	@Test
-	void backfillWithoutStatusesPicksTheFirstSeenAndJoinsAnExistingJob() {
+	void reExtractionNeverHidesATriagedJobBehindANewOne() {
+		String earlierNew = write("Acme", "Java Developer", "CONTRACT", "x", 0);
+		String shortlisted = write("Acme Ltd", "Java Developer", "CONTRACT", "y", 1);
+		status(shortlisted, "SHORTLISTED", 2);
+
+		// A new prompt now reads the company as "Acme".
+		rewrite(rawOf(shortlisted), "Acme", "Java Developer", "CONTRACT", "y");
+
+		assertThat(duplicateOf(shortlisted)).isNull();
+		assertThat(duplicateOf(earlierNew)).isEqualTo(shortlisted);
+	}
+
+	@Test
+	void backfillPrefersAnOlderTriagedPostingToOneWrittenSinceTheUpgrade() {
+		String dismissed = write("Acme", "Java Developer", "CONTRACT", "x", 0);
+		status(dismissed, "DISMISSED", 1);
+		jdbc.sql("update job_posting set match_key = null, duplicate_of = null").update();
+		// Extracted after the upgrade but before the backfill ran: keyed, and the job of its key so far.
+		String fresh = write("Acme", "Java Developer", "CONTRACT", "y", 2);
+		assertThat(duplicateOf(fresh)).isNull();
+
+		backfill.run();
+
+		assertThat(duplicateOf(dismissed)).isNull();
+		assertThat(duplicateOf(fresh)).isEqualTo(dismissed);
+	}
+
+	@Test
+	void backfillWithoutStatusesPicksTheFirstSeen() {
 		String keyedJob = write("Acme", "Java Developer", "CONTRACT", "a", 5);
 		String older = write("Acme", "Go Developer", "CONTRACT", "b", 0);
 		String newer = write("Acme", "Go Developer", "CONTRACT", "c", 1);
@@ -154,8 +186,9 @@ class DuplicateLinkTest {
 
 		assertThat(duplicateOf(older)).isNull();
 		assertThat(duplicateOf(newer)).isEqualTo(older);
-		// A job that already has the key stays the job, even though this posting was seen first.
-		assertThat(duplicateOf(unkeyed)).isEqualTo(keyedJob);
+		// Postings keyed since the upgrade are in the group too; the first seen is the job.
+		assertThat(duplicateOf(unkeyed)).isNull();
+		assertThat(duplicateOf(keyedJob)).isEqualTo(unkeyed);
 	}
 
 	// --- helpers ----------------------------------------------------------------------------------
