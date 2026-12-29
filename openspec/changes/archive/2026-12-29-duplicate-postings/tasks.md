@@ -36,6 +36,10 @@
 
 ## 4. Finish
 
-- [ ] 4.1 Run on the real data: restart, check that the backfill linked the groups and that search no longer repeats jobs
-- [ ] 4.2 README ("How it works" / search) note on duplicates; `openspec validate duplicate-postings`; full suite green
-- [ ] 4.3 AGENTS.md "Current work in progress" line
+- [x] 4.1 Run on the real data: restart, check that the backfill linked the groups and that search no longer repeats jobs
+
+  Result (2026-12-29): 1,099 postings keyed, 169 linked, 930 jobs; no copies of copies, and every copy has
+  its job's status. All statuses and status events kept. Search shows each job once, and a copy's id
+  returns its job.
+- [x] 4.2 README ("How it works" / search) note on duplicates; `openspec validate duplicate-postings`; full suite green
+- [x] 4.3 AGENTS.md "Current work in progress" line

@@ -66,7 +66,7 @@ The tool SHALL accept:
 
 It SHALL return a JSON object with:
 - `applied_filters`: every filter actually applied, including defaults and their origin (argument or profile);
-- `results`: rows of {id, title, company, engagement, rate {text, usd_day_est, confidence}, remote {mode, scope, regions, tz}, skills (at most 6), summary, first_seen (date), status, listings (count, 1 in this version)};
+- `results`: rows of {id, title, company, engagement, rate {text, usd_day_est, confidence}, remote {mode, scope, regions, tz}, skills (at most 6), summary, first_seen (date), status, listings (the number of postings of this job: 1 plus its copies whose source still describes a job)};
 - `next_cursor` (null when no more results);
 - `total_estimate`.
 
@@ -84,12 +84,20 @@ Rows SHALL NOT include the full description.
 - **WHEN** search_jobs is called with limit 500
 - **THEN** the result SHALL be an isError result stating the allowed range 1–50
 
+#### Scenario: Job with copies
+- **WHEN** a job has two copies and matches the search
+- **THEN** it SHALL appear once with listings 3
+
 ### Requirement: get_job tool
-The tool SHALL accept `id` (required) and `description_chars` (int, optional, default 4000) and SHALL return the full posting fields, the description truncated to description_chars (with a truncation flag), listings [{source, url, posted_at}], status history [{status, note, at}], and extraction {model, version, warnings}.
+The tool SHALL accept `id` (required) and `description_chars` (int, optional, default 4000) and SHALL return the full posting fields, the description truncated to description_chars (with a truncation flag), listings [{source, url, posted_at}] of the job and each of its copies whose source still describes a job (the job first), status history [{status, note, at}], and extraction {model, version, warnings}. Given a copy's id, it SHALL return the job.
 
 #### Scenario: Truncated description
 - **WHEN** get_job is called for a posting with a 10,000-character description and default description_chars
 - **THEN** the description SHALL be 4000 characters and truncated SHALL be true
+
+#### Scenario: Copy id
+- **WHEN** get_job is called with the id of a copy
+- **THEN** it SHALL return the copy's job, whose listings include the copy's link
 
 ### Requirement: set_job_status tool
 The tool SHALL accept `ids` (string[], 1–50, required), `status` (enum, required) and `note` (string, optional), apply the status to each id, and return {updated: ids changed, unchanged: ids already in that status, not_found: unknown ids, packs_queued: ids for which an application pack build was queued}. Unknown ids SHALL NOT prevent other ids from being updated. `packs_queued` SHALL list only ids in `updated` whose new status is SHORTLISTED and that had no pack folder, and SHALL be empty when application packs are off.
