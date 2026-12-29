@@ -1,0 +1,42 @@
+{
+ "active": true,
+ "apply_url": "https://jobs.example.com/1/apply",
+ "company": {
+  "claimed": false,
+  "name": "Acme",
+  "slug": "acme",
+  "website": "https://example.com"
+ },
+ "countries": [
+  "CA"
+ ],
+ "employment_type": "full-time",
+ "first_seen_at": "2026-10-31T13:15:11Z",
+ "getwork_url": "https://getwork.dev/jobs/ab-acme-1/",
+ "id": "ab-acme-1",
+ "injection_flag": false,
+ "last_seen_at": "2026-12-29T14:00:09Z",
+ "location": "Remote; EMEA; Canada",
+ "published_at": "2026-12-09T17:15:17Z",
+ "regions": [
+  "global"
+ ],
+ "remote": "remote",
+ "role_family": "backend",
+ "salary": {
+  "currency": "USD",
+  "max": 230000,
+  "min": 140000,
+  "period": "year",
+  "source": "parsed"
+ },
+ "seniority": "senior",
+ "stack": [
+  "java",
+  "kafka"
+ ],
+ "stack_mentioned": [],
+ "title": "Senior Backend Engineer",
+ "untrusted_description": "Acme builds things.\n\nYou bring:\n\n- Java\n- Latency <5 ms & more",
+ "url": "https://jobs.example.com/1"
+}

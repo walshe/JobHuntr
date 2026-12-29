@@ -73,6 +73,53 @@ class IngestionRunServiceTest {
 	}
 
 	@Test
+	void listingKnownToBeUnchangedIsNotFetchedAgain() throws Exception {
+		String src = unique("lazy");
+		List<String> hashes = new CopyOnWriteArrayList<>(List.of("a1", "b1"));
+		List<String> fetched = new CopyOnWriteArrayList<>();
+		IngestionRunService svc = service(new SourceConnector() {
+			public String id() {
+				return src;
+			}
+
+			public Discovery discover(Instant since) {
+				return Discovery.of(List.of(new ListingRef("a", null, "text/html", null, hashes.get(0)),
+						new ListingRef("b", null, "text/html", null, hashes.get(1))));
+			}
+
+			public dev.jobhuntr.ingestion.RawDocument fetch(ListingRef ref, Instant now) {
+				fetched.add(ref.sourceRef());
+				if (fetched.size() == 2) {
+					throw new IllegalStateException("HTTP 503"); // b fails on the first run
+				}
+				return new dev.jobhuntr.ingestion.RawDocument(src, ref.sourceRef(), null, now, "text/html", "body",
+						dev.jobhuntr.ingestion.RawDocument.sha256(ref.hashInput()));
+			}
+		});
+		RunSummary first = svc.start(Trigger.MANUAL, List.of()).completion().get(30, TimeUnit.SECONDS);
+		assertThat(row(first, src).failed()).isEqualTo(1);
+		Instant seen = lastSeen(src);
+
+		RunSummary second = svc.start(Trigger.MANUAL, List.of()).completion().get(30, TimeUnit.SECONDS);
+		assertThat(fetched).containsExactly("a", "b", "b"); // a is known; b failed, so it is tried again
+		assertThat(row(second, src).fetched()).isEqualTo(2);
+		assertThat(row(second, src).unchanged()).isEqualTo(1);
+		assertThat(lastSeen(src)).isAfter(seen);
+
+		hashes.set(0, "a2");
+		svc.start(Trigger.MANUAL, List.of()).completion().get(30, TimeUnit.SECONDS);
+		assertThat(fetched).containsExactly("a", "b", "b", "a");
+	}
+
+	private Instant lastSeen(String src) {
+		return jdbc.sql("select last_seen_at from raw_document where source = :s and source_ref = 'a'")
+			.param("s", src)
+			.query(java.sql.Timestamp.class)
+			.single()
+			.toInstant();
+	}
+
+	@Test
 	void requestWhileRunningAttachesToTheRunInProgress() throws Exception {
 		CountDownLatch entered = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);

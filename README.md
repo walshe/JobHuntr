@@ -1,13 +1,13 @@
 # JobHuntr
 
-A local, single-user service that collects remote contract job postings, extracts structured
-facts from them with an LLM (engagement type, remote eligibility, day rate, skills), stores them in
-Postgres with pgvector, and exposes search, status tracking and a triage workflow to Claude over
-MCP.
+A local, single-user service that collects remote job postings (contract, freelance and, if you
+want them, permanent), extracts structured facts from them with an LLM (engagement type, remote
+eligibility, day rate, skills), stores them in Postgres with pgvector, and exposes search, status
+tracking and a triage workflow to Claude over MCP.
 
 Sources: Remotive, the monthly Hacker News "Who is hiring?" thread, We Work Remotely, Jobicy
-(remote developer contracts), and RSS feeds you configure (e.g. a JobServe saved search;
-Himalayas is available but off by default).
+(remote developer contracts), getwork.dev (remote developer jobs, mostly permanent), and RSS feeds
+you configure (e.g. a JobServe saved search; Himalayas is available but off by default).
 
 ## Tech stack
 
@@ -44,21 +44,27 @@ flowchart LR
         MCP["MCP server /mcp<br/>tools · resources · triage_new prompt"]
         RUN["Ingestion run<br/>(one at a time)"]
         SCHED["Scheduler<br/>every 6h"]
-        EXT["Extraction<br/>clean text → LLM → validate → normalise"]
+        EXT["Extraction<br/>clean text → LLM → validate → normalise<br/>→ link listings of the same job"]
         EMB["Local embeddings<br/>all-MiniLM-L6-v2 (ONNX)"]
         Q["Search & status<br/>filters + pgvector similarity"]
         PROF["Profile<br/>search defaults, triage criteria"]
+        PACK["Application packs (optional)<br/>CV headline + cover note"]
     end
 
     SCHED --> RUN
     MCP -- "refresh_sources / get_run" --> RUN
     MCP -- "search_jobs / get_job / set_job_status" --> Q
     MCP -- "profile://me, defaults" --> PROF
+    MCP -- "prepare_application" --> PACK
+    Q -- "job shortlisted" --> PACK
     PROF -. reads .-> YAML[("profile.yaml")]
+    PACK -. "reads only" .-> CVS[("your CVs (.docx)<br/>and CV snapshot")]
+    PACK -- "CV, cover note, job.md" --> DIR[("~/JobHuntr/applications")]
 
-    RUN -- fetch --> SRC["Remotive API<br/>HN 'Who is hiring?' (Algolia)<br/>RSS feeds (JobServe, We Work Remotely,<br/>Jobicy, Himalayas)"]
+    RUN -- fetch --> SRC["Remotive API<br/>getwork.dev API<br/>HN 'Who is hiring?' (Algolia)<br/>RSS feeds (JobServe, We Work Remotely,<br/>Jobicy, Himalayas)"]
     RUN --> EXT
     EXT -- "chat completion" --> OR["OpenRouter<br/>(e.g. gemma-4-26b-a4b-it)"]
+    PACK -- "chat completion" --> OR
     EXT --> EMB
 
     RUN -- "raw documents, runs" --> DB[("Postgres + pgvector<br/>(docker compose)")]
@@ -115,13 +121,13 @@ sequenceDiagram
     C->>J: refresh_sources(wait=true)
     J->>D: create run (RUNNING)
     loop each enabled source
-        J->>S: fetch listings
+        J->>S: fetch listings (getwork.dev: a list, then each new or changed job)
         J->>D: store raw documents (content hash: unchanged ones are skipped)
         loop each new or changed document
             J->>L: extract structured facts
             L-->>J: JSON (engagement, remote scope, rate, skills, …)
             J->>J: validate, normalise rate to USD/day, embed locally
-            J->>D: upsert job posting (status NEW)
+            J->>D: upsert job posting (NEW), or link it to the job it is another listing of
         end
         J-->>C: progress notification ("hn: extracting 40/423")
     end
@@ -137,8 +143,13 @@ sequenceDiagram
     C->>J: get_job(id) for unclear rows
     C-->>U: table: SHORTLIST / LEAVE / DISMISS
     U->>C: "yes"
-    C->>J: set_job_status(ids, DISMISSED, note)
+    C->>J: set_job_status(ids, DISMISSED or SHORTLISTED, note)
     J->>D: update status + history
+    opt shortlisted, and application packs are set up
+        J->>L: draft CV headline + cover note
+        L-->>J: draft, checked against your CV facts
+        J->>J: write the pack to ~/JobHuntr/applications
+    end
 ```
 
 ## Prerequisites
@@ -181,6 +192,13 @@ Fill in:
 | `WWR_RSS` | We Work Remotely feed. Defaults to the public back-end programming feed. To turn the source off, set `JOBHUNTR_SOURCES_RSS_WEWORKREMOTELY_ENABLED=false` (setting `WWR_RSS` empty also works with mise, but some IDEs and Docker drop empty variables). |
 | `JOBICY_RSS` | Jobicy feed. Defaults to remote developer **contracts**; turn off with `JOBHUNTR_SOURCES_RSS_JOBICY_ENABLED=false`. |
 | `HIMALAYAS_RSS` | Himalayas feed, off by default (its feed mixes all job types and can't be filtered). Set it to `https://himalayas.app/jobs/rss` to turn it on. |
+
+getwork.dev is on by default and needs no key. It reads remote jobs in Ireland, the UK, Poland, Israel,
+the UAE and Hong Kong, in the rest of Europe and worldwide; change `jobhuntr.sources.getwork.*` in `application.properties` (regions, countries, roles,
+companies), or turn it off with `JOBHUNTR_SOURCES_GETWORK_ENABLED=false`. Its jobs are mostly permanent, so
+they show in default searches only if `engagements` in `profile.yaml` includes `PERMANENT`. The first run
+opens about 500 jobs, one a second, and costs roughly $0.40 in LLM calls; later runs open only new and
+changed ones.
 
 `.env` is gitignored. mise loads it automatically. Without mise, export the variables yourself,
 e.g. `set -a; . ./.env; set +a`.

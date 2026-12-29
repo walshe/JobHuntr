@@ -13,6 +13,7 @@ import java.util.function.Consumer;
 
 import dev.jobhuntr.ingestion.Discovery;
 import dev.jobhuntr.ingestion.ListingRef;
+import dev.jobhuntr.ingestion.RawDocument;
 import dev.jobhuntr.ingestion.RawDocumentStore;
 import dev.jobhuntr.ingestion.SourceConnector;
 import dev.jobhuntr.ingestion.SourceRegistry;
@@ -243,9 +244,12 @@ public class IngestionRunService {
 				ListingRef ref = d.refs().get(i);
 				try {
 					Instant now = clock.instant();
-					RawDocumentStore.Result r = store.save(source.fetch(ref, now), now);
+					boolean known = ref.body() == null && ref.hashInput() != null && store.seenUnchanged(source.id(),
+							ref.sourceRef(), RawDocument.sha256(ref.hashInput()), now);
+					boolean unchanged = known
+							|| store.save(source.fetch(ref, now), now) == RawDocumentStore.Result.UNCHANGED;
 					counts.fetched++;
-					if (r == RawDocumentStore.Result.UNCHANGED) {
+					if (unchanged) {
 						counts.unchanged++;
 					}
 				}
