@@ -65,8 +65,10 @@ wrappers for these steps in `.claude/skills/` and `.claude/commands/opsx/`. Othe
 the same steps by hand or with the `openspec` CLI.
 
 **Current work in progress:** `getwork-source` (new source: remote jobs from the getwork.dev JSON API for a
-list of places; built, in `openspec/changes/getwork-source/`) and `also-eligible-countries`
-(`also_eligible_for` in `profile.yaml`: searches also keep postings open to these countries; merged, to be archived). Recently archived: `duplicate-postings` (the same job listed many
+list of places; merged, to be archived, in `openspec/changes/getwork-source/`) and `also-eligible-countries`
+(`also_eligible_for` in `profile.yaml`: searches also keep postings open to these countries; merged, to be archived). Recently archived: `fit-scoring` (**not built**: an LLM
+rating jobs against the profile did not rank them well enough; see its `design.md` before trying again),
+`duplicate-postings` (the same job listed many
 times, e.g. once per city, is linked to one job: `duplicate_of`, `match_key`; search shows each job once
 with its listings, and the status is the job's; linking and status changes take one lock, before any
 posting row: `PostingStore.lock`), `application-pack` (application packs on
