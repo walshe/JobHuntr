@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import dev.jobhuntr.ingestion.connectors.GetworkConnector;
 import dev.jobhuntr.ingestion.connectors.HnHiringConnector;
 import dev.jobhuntr.ingestion.connectors.RemotiveConnector;
 import dev.jobhuntr.ingestion.connectors.RssConnector;
@@ -42,6 +43,9 @@ public class SourceRegistry {
 		}
 		if (props.getHn().isEnabled()) {
 			list.add(new HnHiringConnector(http, clock));
+		}
+		if (props.getGetwork().isEnabled()) {
+			list.add(new GetworkConnector(http, props.getGetwork(), pacer));
 		}
 		props.getRss().forEach((id, rss) -> {
 			if (rss.isEnabled() && !rss.usableFeeds().isEmpty()) {

@@ -140,6 +140,9 @@ public class JobhuntrResources {
 		if (!sourceProps.getHn().isEnabled()) {
 			configured.put("hn", "disabled in configuration");
 		}
+		if (!sourceProps.getGetwork().isEnabled()) {
+			configured.put("getwork", "disabled in configuration");
+		}
 		sourceProps.getRss().forEach((id, rss) -> {
 			if (!rss.isEnabled()) {
 				configured.putIfAbsent(id, "disabled in configuration");

@@ -74,6 +74,26 @@ public class RawDocumentStore {
 		return Result.CHANGED;
 	}
 
+	/**
+	 * For a listing whose content hash is known before it is fetched: when it equals the stored one, moves
+	 * the last-seen times like an unchanged {@link #save} and returns true. False means fetch it.
+	 */
+	@Transactional
+	public boolean seenUnchanged(String source, String sourceRef, String contentHash, Instant now) {
+		Timestamp seen = Timestamp.from(now);
+		Optional<Long> id = jdbc.sql("""
+				update raw_document set last_seen_at = :seen
+				 where source = :s and source_ref = :r and content_hash = :hash returning id""")
+			.param("seen", seen)
+			.param("s", source)
+			.param("r", sourceRef)
+			.param("hash", contentHash)
+			.query(Long.class)
+			.optional();
+		id.ifPresent(i -> touchPosting(i, seen));
+		return id.isPresent();
+	}
+
 	private void touchPosting(long rawId, Timestamp seen) {
 		jdbc.sql("update job_posting set last_seen_at = :seen where raw_document_id = :id")
 			.param("seen", seen)

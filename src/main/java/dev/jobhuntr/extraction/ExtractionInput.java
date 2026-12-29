@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import dev.jobhuntr.ingestion.RawDocument;
+import dev.jobhuntr.ingestion.connectors.GetworkConnector;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.parser.Parser;
@@ -22,11 +23,12 @@ public final class ExtractionInput {
 		return switch (doc.contentType()) {
 			case "application/json" -> remotive(doc.body());
 			case "application/rss+xml" -> rssItem(doc.body());
+			case GetworkConnector.CONTENT_TYPE -> getwork(doc.body());
 			default -> htmlToText(doc.body());
 		};
 	}
 
-	/** When the source says the listing was posted (Remotive publication_date, RSS pubDate); else null. */
+	/** When the source says the listing was posted (Remotive publication_date, RSS pubDate, getwork published_at); else null. */
 	public static java.time.Instant postedAt(RawDocument doc) {
 		try {
 			return switch (doc.contentType()) {
@@ -40,6 +42,10 @@ public final class ExtractionInput {
 					yield d.isBlank() ? null
 							: java.time.ZonedDateTime.parse(d, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
 								.toInstant();
+				}
+				case GetworkConnector.CONTENT_TYPE -> {
+					String d = JSON.readTree(doc.body()).path("published_at").asString("");
+					yield d.isBlank() ? null : java.time.Instant.parse(d);
 				}
 				default -> null; // HN comments: the thread month is known, the comment time isn't stored
 			};
@@ -129,6 +135,42 @@ public final class ExtractionInput {
 			total += line.length() + 1;
 		}
 		return lines;
+	}
+
+	/**
+	 * getwork.dev job: the employer's own fields as hints, then the description. Two of the site's derived
+	 * fields are left out because they are wrong too often: {@code countries} (one country of several), and a
+	 * {@code remote} value of onsite or hybrid (given to distributed companies' country-wide jobs).
+	 */
+	private static String getwork(String json) {
+		JsonNode j = JSON.readTree(json);
+		List<String> lines = new ArrayList<>();
+		hint(lines, "title", j.path("title").asString(""));
+		hint(lines, "company_name", j.path("company").path("name").asString(""));
+		hint(lines, "employment_type", j.path("employment_type").asString(""));
+		hint(lines, "work_mode", "remote".equals(j.path("remote").asString("")) ? "remote" : "");
+		hint(lines, "location", j.path("location").asString(""));
+		for (JsonNode r : j.path("regions")) {
+			if ("global".equals(r.asString(""))) {
+				lines.add("candidates: worldwide");
+			}
+		}
+		JsonNode s = j.path("salary");
+		if (s.path("min").isNumber() && s.path("max").isNumber()) {
+			lines.add("salary: " + s.path("min").asLong() + "-" + s.path("max").asLong() + " "
+					+ s.path("currency").asString("") + " per year");
+		}
+		hint(lines, "published", j.path("published_at").asString(""));
+		lines.add("");
+		// Plain text already: parsing it as HTML would drop its line breaks and anything like "<5 ms".
+		lines.add(j.path("untrusted_description").asString("").replaceAll("\\n\\s*\\n+", "\n").trim());
+		return String.join("\n", lines);
+	}
+
+	private static void hint(List<String> lines, String name, String value) {
+		if (!value.isBlank()) {
+			lines.add(name + ": " + value);
+		}
 	}
 
 	/** Remotive JSON: structured fields go first as hints, then the cleaned description. */

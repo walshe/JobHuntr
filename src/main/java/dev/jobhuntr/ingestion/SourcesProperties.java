@@ -16,6 +16,8 @@ public class SourcesProperties {
 
 	private final Hn hn = new Hn();
 
+	private final Getwork getwork = new Getwork();
+
 	/** RSS sources by id (design D3a): one id per site, any number of feeds. */
 	private final Map<String, Rss> rss = new LinkedHashMap<>();
 
@@ -25,6 +27,10 @@ public class SourcesProperties {
 
 	public Hn getHn() {
 		return hn;
+	}
+
+	public Getwork getGetwork() {
+		return getwork;
 	}
 
 	public Map<String, Rss> getRss() {
@@ -92,6 +98,76 @@ public class SourcesProperties {
 
 		public void setEnabled(boolean enabled) {
 			this.enabled = enabled;
+		}
+
+	}
+
+	/** getwork.dev searches: remote jobs per country and per region, limited to the roles. */
+	public static class Getwork {
+
+		private boolean enabled = true;
+
+		/** getwork.dev regions: europe, global, north_america, latam, apac, mea. */
+		private List<String> regions = new ArrayList<>(List.of("europe", "global"));
+
+		/** Countries searched one by one, ISO alpha-2: a region search can hide a role's posting for one country. */
+		private List<String> countries = new ArrayList<>(List.of("IE", "GB", "PL", "IL", "AE", "HK"));
+
+		/** getwork.dev role families; empty means all roles. */
+		private List<String> roles = new ArrayList<>(List.of("backend", "software", "fullstack", "ml"));
+
+		/** Company slugs read whatever their work mode: the site marks their country-wide jobs as on-site. */
+		private List<String> anyModeCompanies = new ArrayList<>(List.of("elastic"));
+
+		/** Pause before every request. */
+		private Duration requestSpacing = Duration.ofSeconds(1);
+
+		public boolean isEnabled() {
+			return enabled;
+		}
+
+		public void setEnabled(boolean enabled) {
+			this.enabled = enabled;
+		}
+
+		public List<String> getRegions() {
+			return regions;
+		}
+
+		public void setRegions(List<String> regions) {
+			this.regions = regions;
+		}
+
+		public List<String> getCountries() {
+			return countries;
+		}
+
+		public void setCountries(List<String> countries) {
+			this.countries = countries;
+		}
+
+		public List<String> getRoles() {
+			return roles;
+		}
+
+		public void setRoles(List<String> roles) {
+			this.roles = roles;
+		}
+
+		public List<String> getAnyModeCompanies() {
+			return anyModeCompanies;
+		}
+
+		public void setAnyModeCompanies(List<String> anyModeCompanies) {
+			this.anyModeCompanies = anyModeCompanies;
+		}
+
+		public Duration getRequestSpacing() {
+			return requestSpacing;
+		}
+
+		public void setRequestSpacing(Duration requestSpacing) {
+			this.requestSpacing = requestSpacing;
 		}
 
 	}

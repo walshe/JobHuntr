@@ -39,6 +39,7 @@ class SourceRegistryTest {
 	void disabledSourcesAndRssWithoutFeedsAreNotRegistered() {
 		SourcesProperties p = new SourcesProperties();
 		p.getHn().setEnabled(false);
+		p.getGetwork().setEnabled(false);
 		SourcesProperties.Rss withFeed = new SourcesProperties.Rss();
 		withFeed.setFeeds(List.of("https://feeds.example.test/a.rss"));
 		SourcesProperties.Rss blank = new SourcesProperties.Rss();
