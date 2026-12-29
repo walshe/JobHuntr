@@ -89,6 +89,15 @@ class ProfileServiceTest {
 	}
 
 	@Test
+	void otherEligibleCountriesComeAfterHome() throws IOException {
+		CandidateProfile p = new ProfileService(write("home_country: IE\nalso_eligible_for: [gb, IE]\n")).current().profile();
+		assertThat(p.eligibleCountries()).containsExactly("IE", "GB");
+
+		ProfileState bad = new ProfileService(write("home_country: IE\nalso_eligible_for: [UK]\n")).current();
+		assertThat(bad.error()).contains("also_eligible_for 'UK'").contains("GB for the UK");
+	}
+
+	@Test
 	void workModesDefaultToRemoteAndOmittedDefaultsStayNull() throws IOException {
 		CandidateProfile p = new ProfileService(write("home_country: ie\n")).current().profile();
 		assertThat(p.homeCountry()).isEqualTo("IE");

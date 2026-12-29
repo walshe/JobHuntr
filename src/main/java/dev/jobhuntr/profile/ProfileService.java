@@ -123,6 +123,12 @@ public class ProfileService {
 		if (p.homeCountry() != null && !ISO_COUNTRIES.contains(p.homeCountry())) {
 			problems.add("home_country '" + p.homeCountry() + "' is not an ISO 3166-1 alpha-2 code (e.g. IE, GB, DE)");
 		}
+		for (String country : p.alsoEligibleFor()) {
+			if (!ISO_COUNTRIES.contains(country)) {
+				problems.add("also_eligible_for '" + country
+						+ "' is not an ISO 3166-1 alpha-2 code (e.g. IE, DE, or GB for the UK)");
+			}
+		}
 		if (p.timezone() != null) {
 			try {
 				ZoneId.of(p.timezone());

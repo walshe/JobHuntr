@@ -4,6 +4,9 @@
 
 # Where you live and can legally work from (ISO 3166-1 alpha-2). Default for search eligibility.
 home_country: IE
+# Optional: other countries whose postings you can also take, e.g. remote contracts open only to the UK
+# (GB). Searches then keep postings open to any of these or to home_country.
+# also_eligible_for: [GB]
 # IANA timezone, used to judge timezone-overlap requirements.
 timezone: Europe/Dublin
 
