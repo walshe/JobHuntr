@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import dev.jobhuntr.extraction.ExtractionService;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -26,7 +27,7 @@ public class JobDetails {
 			String extractorVersion, List<StatusEvent> history, List<Listing> listings) {
 	}
 
-	/** Where the job is listed: the job's own posting first, then its copies by first seen. */
+	/** Where the job is listed: the job's own posting first, then its live copies by first seen. */
 	public record Listing(String source, String url, Instant postedAt) {
 	}
 
@@ -68,13 +69,17 @@ public class JobDetails {
 		String id = job.get();
 		List<Listing> listings = jdbc.sql("""
 				select source, url, posted_at from job_posting
-				where id = :id or duplicate_of = :id
+				where id = :id or (duplicate_of = :id and not (cast(:notAJob as text) = any(extraction_warnings)))
 				order by (id <> :id), first_seen_at, id""")
 			.param("id", id)
+			.param("notAJob", ExtractionService.NOT_A_JOB_WARNING)
 			.query((rs, n) -> new Listing(rs.getString(1), rs.getString(2), instant(rs.getTimestamp(3))))
 			.list();
-		List<StatusEvent> history = jdbc
-			.sql("select status, note, at from job_status_event where job_id = :id order by at, id")
+		// Changes made on a posting before it became a copy are the job's history too.
+		List<StatusEvent> history = jdbc.sql("""
+				select status, note, at from job_status_event
+				where job_id in (select id from job_posting where id = :id or duplicate_of = :id)
+				order by at, id""")
 			.param("id", id)
 			.query((rs, n) -> new StatusEvent(rs.getString(1), rs.getString(2), rs.getTimestamp(3).toInstant()))
 			.list();

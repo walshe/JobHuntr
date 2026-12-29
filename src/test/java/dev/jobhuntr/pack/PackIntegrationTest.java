@@ -258,6 +258,32 @@ class PackIntegrationTest {
 	}
 
 	@Test
+	void aClosedListingsPackStaysWithTheJob() throws Exception {
+		String closed = add("Billing Engineer", "Example Corp");
+		String live = add("Billing Engineer", "Example Corp");
+		jobTools.setJobStatus(List.of(closed), JobStatus.SHORTLISTED, null);
+		awaitIdle();
+		Path folder = PackFolder.find(ROOT, closed).orElseThrow();
+		int paid = calls.get();
+
+		jdbc.sql("update job_posting set extraction_warnings = array[:w] where id = :id")
+			.param("w", dev.jobhuntr.extraction.ExtractionService.NOT_A_JOB_WARNING)
+			.param("id", closed)
+			.update();
+		postings.relinkClosed(jdbc.sql("select raw_document_id from job_posting where id = :id")
+			.param("id", closed)
+			.query(Long.class)
+			.single());
+
+		assertThat(details.jobOf(closed)).contains(live);
+		assertThat(status(live)).isEqualTo("SHORTLISTED");
+		assertThat(builder.existing(live)).contains(folder);
+		queue.requeueAfterStart();
+		awaitIdle();
+		assertThat(calls.get()).as("no second paid pack").isEqualTo(paid);
+	}
+
+	@Test
 	void shortlistingAgainQueuesNothing() throws Exception {
 		String id = add("Platform Engineer", "Example Corp");
 		jobTools.setJobStatus(List.of(id), JobStatus.SHORTLISTED, null);

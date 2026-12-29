@@ -209,6 +209,43 @@ class ExtractionServiceTest {
 	}
 
 	@Test
+	void extractionWaitsForAStatusChangeWithoutDeadlock() throws Exception {
+		assertNoRowIsHeldWhileWaiting(ok("Java contractor", 90.0), "DONE");
+		assertNoRowIsHeldWhileWaiting(NOT_A_JOB, "SKIPPED");
+	}
+
+	/** A status change takes the linking lock, then updates rows: extraction must not hold one by then. */
+	void assertNoRowIsHeldWhileWaiting(LlmExtractor.Outcome second, String expected) throws Exception {
+		String src = source();
+		store(src, "job", "<p>job</p>");
+		Scripted e = new Scripted(d -> ok("Java contractor", 90.0));
+		ExtractionService svc = service(e, true);
+		svc.afterFetch("run_x", new SourceCounts(src), m -> {
+		});
+		e.version = "test-v2";
+		e.fn = d -> second;
+		svc.requeueOutdated(List.of(src));
+
+		var extraction = tx.execute(s -> {
+			postings.lock();
+			var running = java.util.concurrent.CompletableFuture
+				.runAsync(() -> svc.afterFetch("run_y", new SourceCounts(src), m -> {
+				}));
+			org.awaitility.Awaitility.await()
+				.until(() -> jdbc.sql("select count(*) from pg_locks where locktype = 'advisory' and not granted")
+					.query(Long.class)
+					.single() > 0);
+			jdbc.sql("set local lock_timeout = '2s'").update();
+			jdbc.sql("update job_posting set status = 'SHORTLISTED' where source = :s").param("s", src).update();
+			return running;
+		});
+		extraction.get(30, java.util.concurrent.TimeUnit.SECONDS);
+
+		assertThat(state(src, "job")).isEqualTo(expected);
+		assertThat(postingField(src, "status")).isEqualTo("SHORTLISTED");
+	}
+
+	@Test
 	void temporaryLlmFailureLeavesTheDocumentQueued() {
 		String src = source();
 		store(src, "job", "<p>job</p>");

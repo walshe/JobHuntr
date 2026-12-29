@@ -145,6 +145,10 @@ class JobStoreQueryTest {
 		JobPage page = query(q -> q);
 		assertThat(ids(page)).containsExactly(job);
 		assertThat(page.total()).isEqualTo(1);
+
+		// Nor does a closed copy count as a listing.
+		jdbc.sql("update job_posting set duplicate_of = :job where id = :id").param("job", job).param("id", notAJob).update();
+		assertThat(query(q -> q).rows().getFirst().listings()).isEqualTo(1);
 	}
 
 	// --- Semantic query ---------------------------------------------------------------------------

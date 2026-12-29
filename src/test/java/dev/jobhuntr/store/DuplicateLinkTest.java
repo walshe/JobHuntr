@@ -6,7 +6,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import dev.jobhuntr.TestcontainersConfiguration;
+import dev.jobhuntr.domain.JobStatus;
 import dev.jobhuntr.embedding.LocalEmbedder;
+import dev.jobhuntr.extraction.ExtractionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +39,9 @@ class DuplicateLinkTest {
 
 	@Autowired
 	JobStatusService statuses;
+
+	@Autowired
+	JobDetails details;
 
 	@Autowired
 	JdbcClient jdbc;
@@ -206,7 +211,7 @@ class DuplicateLinkTest {
 		assertThat(statusOf(dismissedCopy)).isEqualTo("SHORTLISTED");
 
 		// The user resets the job; a new listing then arrives. The job stays the job, and stays NEW.
-		statuses.setStatus(List.of(job), dev.jobhuntr.domain.JobStatus.NEW, null);
+		statuses.setStatus(List.of(job), JobStatus.NEW, null);
 		assertThat(statusOf(dismissedCopy)).isEqualTo("NEW");
 		String later = write("Acme", "Java Developer", "CONTRACT", "z", 4);
 
@@ -219,7 +224,7 @@ class DuplicateLinkTest {
 	@Test
 	void aNewCopyTakesItsJobsStatus() {
 		String job = write("Acme", "Java Developer", "CONTRACT", "x", 0);
-		statuses.setStatus(List.of(job), dev.jobhuntr.domain.JobStatus.APPLIED, null);
+		statuses.setStatus(List.of(job), JobStatus.APPLIED, null);
 
 		String copy = write("Acme", "Java Developer", "CONTRACT", "y", 1);
 
@@ -228,23 +233,142 @@ class DuplicateLinkTest {
 	}
 
 	@Test
-	void aJobNoLongerAJobLeavesItsGroupSoItsCopiesStayVisible() {
+	void aClosedListingHandsItsJobToALiveOneWithStatusAndHistory() {
 		String job = write("Acme", "Java Developer", "CONTRACT", "x", 0);
 		String copy1 = write("Acme", "Java Developer", "CONTRACT", "y", 1);
 		String copy2 = write("Acme", "Java Developer", "CONTRACT", "z", 2);
+		statuses.setStatus(List.of(job), JobStatus.SHORTLISTED, "call them");
 
-		postings.unlinkNotAJob(rawOf(job));
+		close(job);
 
-		assertThat(duplicateOf(job)).isNull();
-		assertThat(matchKey(job)).isEqualTo("none:" + job);
 		assertThat(duplicateOf(copy1)).isNull();
+		assertThat(duplicateOf(job)).isEqualTo(copy1);
 		assertThat(duplicateOf(copy2)).isEqualTo(copy1);
+		assertThat(statusOf(copy1)).isEqualTo("SHORTLISTED");
+		JobDetails.Detail d = details.find(copy1).orElseThrow();
+		assertThat(d.history()).extracting(JobDetails.StatusEvent::note).containsExactly("call them");
+		assertThat(d.listings()).as("the closed listing is not offered").hasSize(2);
+		// The id the user knows still works.
+		assertThat(details.jobOf(job)).contains(copy1);
 
-		// Re-extracted as a job again later: it rejoins the group, and as the first seen it is the job again.
+		// The live job's key changes: its closed listing, with the history, goes along; the other copy,
+		// which the user never decided on, is a NEW job.
+		rewrite(rawOf(copy1), "Acme", "Kotlin Developer", "CONTRACT", "y");
+		assertThat(statusOf(copy1)).isEqualTo("SHORTLISTED");
+		assertThat(duplicateOf(job)).isEqualTo(copy1);
+		assertThat(duplicateOf(copy2)).isNull();
+		assertThat(statusOf(copy2)).isEqualTo("NEW");
+	}
+
+	@Test
+	void aClosedListingThatIsAJobAgainIsNotHidden() {
+		String job = write("Acme", "Java Developer", "CONTRACT", "x", 0);
+		String copy = write("Acme", "Java Developer", "CONTRACT", "y", 1);
+		close(job);
+		close(copy);
+		assertThat(duplicateOf(copy)).isNull();
+
 		rewrite(rawOf(job), "Acme", "Java Developer", "CONTRACT", "x");
+
 		assertThat(duplicateOf(job)).isNull();
-		assertThat(duplicateOf(copy1)).isEqualTo(job);
-		assertThat(duplicateOf(copy2)).isEqualTo(job);
+		assertThat(duplicateOf(copy)).isEqualTo(job);
+	}
+
+	@Test
+	void aCopyThatLeavesDoesNotTakeItsOldJobsStatusAlong() {
+		String dismissed = write("Acme", "Java Developer", "CONTRACT", "x", 0);
+		statuses.setStatus(List.of(dismissed), JobStatus.DISMISSED, null);
+		String copy = write("Acme", "Java Developer", "CONTRACT", "y", 1);
+		String neverSeen = write("Acme", "Kotlin Developer", "CONTRACT", "z", 2);
+		assertThat(statusOf(copy)).isEqualTo("DISMISSED");
+
+		rewrite(rawOf(copy), "Acme", "Kotlin Developer", "CONTRACT", "y");
+
+		assertThat(duplicateOf(neverSeen)).isNull();
+		assertThat(statusOf(neverSeen)).isEqualTo("NEW");
+		assertThat(duplicateOf(copy)).isEqualTo(neverSeen);
+		assertThat(statusOf(copy)).isEqualTo("NEW");
+		assertThat(statusOf(dismissed)).isEqualTo("DISMISSED");
+	}
+
+	@Test
+	void aCopyThatLeavesKeepsADecisionMadeOnIt() {
+		String copy = write("Acme Ltd", "Java Developer", "CONTRACT", "x", 0);
+		statuses.setStatus(List.of(copy), JobStatus.APPLIED, null);
+		String job = write("Acme", "Java Developer", "CONTRACT", "y", 1);
+		status(job, "DISMISSED", 20);
+		rewrite(rawOf(copy), "Acme", "Java Developer", "CONTRACT", "x");
+		assertThat(duplicateOf(copy)).isEqualTo(job);
+		assertThat(statusOf(copy)).isEqualTo("DISMISSED");
+
+		rewrite(rawOf(copy), "Acme", "Scala Developer", "CONTRACT", "x");
+
+		assertThat(duplicateOf(copy)).isNull();
+		assertThat(statusOf(copy)).isEqualTo("APPLIED");
+	}
+
+	@Test
+	void copiesLeftBehindByADismissedJobAreNotHidden() {
+		String job = write("Acme", "Java Developer", "CONTRACT", "x", 0);
+		String copy = write("Acme", "Java Developer", "CONTRACT", "y", 1);
+		statuses.setStatus(List.of(job), JobStatus.DISMISSED, null);
+
+		rewrite(rawOf(job), "Acme", "Kotlin Developer", "CONTRACT", "x");
+
+		assertThat(statusOf(job)).isEqualTo("DISMISSED");
+		assertThat(duplicateOf(copy)).isNull();
+		assertThat(statusOf(copy)).isEqualTo("NEW");
+	}
+
+	@Test
+	void backfillNeverMakesAClosedListingTheJobOfALiveOne() {
+		String closed = write("Acme", "Java Developer", "CONTRACT", "x", 0);
+		String live = write("Acme", "Java Developer", "CONTRACT", "y", 1);
+		status(closed, "SHORTLISTED", 2);
+		flag(closed);
+		jdbc.sql("update job_posting set match_key = null, duplicate_of = null").update();
+		jdbc.sql("update job_posting set status = 'NEW' where id = :id").param("id", live).update();
+
+		backfill.run();
+
+		assertThat(duplicateOf(live)).isNull();
+		assertThat(duplicateOf(closed)).isEqualTo(live);
+		assertThat(statusOf(live)).isEqualTo("SHORTLISTED");
+	}
+
+	@Test
+	void historyShowsTheChangesMadeOnEveryPosting() {
+		String a = write("Acme Ltd", "Java Developer", "CONTRACT", "x", 0);
+		String b = write("Acme", "Java Developer", "CONTRACT", "y", 1);
+		status(a, "APPLIED", 2);
+		status(b, "SHORTLISTED", 3);
+
+		rewrite(rawOf(a), "Acme", "Java Developer", "CONTRACT", "x");
+
+		assertThat(duplicateOf(a)).isEqualTo(b);
+		assertThat(details.find(b).orElseThrow().history()).extracting(JobDetails.StatusEvent::status)
+			.containsExactly("APPLIED", "SHORTLISTED");
+	}
+
+	@Test
+	void startupRepairsLinksMadeByAnEarlierVersion() {
+		String dismissed = write("Acme", "Java Developer", "CONTRACT", "x", 0);
+		String staleNew = write("Acme", "Java Developer", "CONTRACT", "y", 1);
+		String closed = write("Acme", "Go Developer", "CONTRACT", "x", 0);
+		String live = write("Acme", "Go Developer", "CONTRACT", "y", 1);
+		String reset = write("Acme", "PHP Developer", "CONTRACT", "x", 0);
+		String staleDismissed = write("Acme", "PHP Developer", "CONTRACT", "y", 1);
+		status(dismissed, "DISMISSED", 2);
+		status(staleDismissed, "DISMISSED", 2);
+		flag(closed);
+
+		backfill.run();
+
+		assertThat(statusOf(staleNew)).isEqualTo("DISMISSED");
+		assertThat(duplicateOf(live)).isNull();
+		assertThat(duplicateOf(closed)).isEqualTo(live);
+		assertThat(duplicateOf(staleDismissed)).isEqualTo(reset);
+		assertThat(statusOf(staleDismissed)).isEqualTo("NEW");
 	}
 
 	// --- helpers ----------------------------------------------------------------------------------
@@ -282,6 +406,19 @@ class DuplicateLinkTest {
 			.param("id", id)
 			.param("s", status)
 			.param("at", Timestamp.from(T0.plus(day, ChronoUnit.DAYS)))
+			.update();
+	}
+
+	/** The posting's source no longer describes a job, as extraction records it. */
+	void close(String id) {
+		flag(id);
+		postings.relinkClosed(rawOf(id));
+	}
+
+	void flag(String id) {
+		jdbc.sql("update job_posting set extraction_warnings = array[:w] where id = :id")
+			.param("w", ExtractionService.NOT_A_JOB_WARNING)
+			.param("id", id)
 			.update();
 	}
 

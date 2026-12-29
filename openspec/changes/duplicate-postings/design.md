@@ -53,18 +53,31 @@ linking, so two copies written at once cannot both become the job.
 extracted differently (another region list, say) does not make its job match. Copies always carry their
 job's status: `set_job_status` sets it on the job and its copies (events on the job only) and linking
 gives a new copy its job's status, so an old status of a copy can never take over its job. Status
-changes take the linking lock. A posting whose source stops describing a job leaves its group (a key of
-its own), so its live copies get a new job instead of disappearing. Packs are found under any posting
-of the job, since a pack built before linking is named after its posting. `listings` = 1 + number of copies. `get_job`,
+changes take the linking lock, and so does extraction, before either touches a row: the opposite order
+could deadlock. Packs are found under any posting of the job, since a pack built before linking is named
+after its posting, and the history is that of all the job's postings. `listings` = 1 + number of copies
+that still describe a job. `get_job`,
 `set_job_status` and `prepare_application` first resolve a copy's id to its job, act on the job and
-report the id as the caller gave it (so a batch result still lines up with its input). A copy keeps
-whatever status it had when linked, but it is never shown or used.
+report the id as the caller gave it (so a batch result still lines up with its input).
+
+### D4a. Closed listings and postings that leave
+A *closed* listing (its source stopped describing a job) stays in its group, but is never the job while
+the group has a live posting. Its status still counts, so the live posting that takes over keeps the
+status, and the history, the pack and the old id stay with the job. *Alternative:* taking it out of the
+group (tried first): the job then lost its history and pack, and a second paid pack could be built.
+
+A posting whose key changes takes along only the decisions made on it. A copy that leaves, and the copies
+a job leaves behind, go back to the last status set on them (NEW if none): an inherited status could
+otherwise dismiss a job the user has never seen. A job that leaves keeps its status and takes its closed
+listings along. The cost is that a former copy of a dismissed job can show up once as NEW.
 
 ### D5. Backfill in a Java migration step, not SQL
 The match key needs the Java normaliser, so a startup step keys every posting that has no key and
 regroups the keys it touched, by the D3 rule. It works only on postings without a key, so after the
 first startup it has nothing to do (no bookkeeping table). Postings extracted after the upgrade but
 before the backfill runs are in the regrouped groups too, so an older triaged posting still wins.
+The step also repairs, at every startup, links made by an earlier version (copies without their job's
+status, closed listings hiding live ones); once repaired, it finds nothing.
 Flyway V2 only adds the columns and indexes.
 
 ## Risks / Trade-offs

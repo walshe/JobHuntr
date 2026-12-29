@@ -29,7 +29,7 @@ import org.springframework.stereotype.Repository;
  * <p>
  * Postings whose source document turned out not to be a job ({@link ExtractionService#NOT_A_JOB_WARNING})
  * are never returned, nor are copies of another job (duplicate-postings change, design D4): each job
- * comes once, with the number of its listings.
+ * comes once, with the number of its listings that still describe a job.
  */
 @Repository
 public class JobSearch {
@@ -40,7 +40,8 @@ public class JobSearch {
 	private static final String COLUMNS = """
 			id, title, company, engagement, rate_text, usd_day_est, rate_confidence, work_mode, remote_scope,
 			allowed_regions, tz_overlap, skills, summary, first_seen_at, status,
-			1 + (select count(*) from job_posting c where c.duplicate_of = job_posting.id) as listings""";
+			1 + (select count(*) from job_posting c where c.duplicate_of = job_posting.id
+			  and not (cast(:notAJob as text) = any(c.extraction_warnings))) as listings""";
 
 	private final JdbcClient jdbc;
 

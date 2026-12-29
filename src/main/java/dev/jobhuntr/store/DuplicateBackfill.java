@@ -4,6 +4,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+import dev.jobhuntr.extraction.ExtractionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -16,7 +17,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Keys and links postings stored before duplicate matching existed (duplicate-postings change, design
  * D5). It handles only postings without a match key, so after the first startup it finds nothing to do.
  * Each group touched is regrouped by {@link PostingStore#regroup}, including postings keyed since the
- * upgrade, so the job is the triaged one, otherwise the earliest first seen.
+ * upgrade, so the job is the triaged one, otherwise the earliest first seen. Every startup also repairs
+ * links made by an earlier version: copies without their job's status, and closed listings that hide
+ * live ones.
  */
 @Component
 public class DuplicateBackfill {
@@ -53,6 +56,7 @@ public class DuplicateBackfill {
 	/** Runs in the caller's transaction. */
 	public Result run() {
 		store.lock();
+		repair();
 		List<Row> rows = jdbc.sql("""
 				select id, company, title, engagement, description from job_posting where match_key is null""")
 			.query((rs, n) -> new Row(rs.getString("id"), PostingStore.keyOf(rs.getString("id"), rs.getString("company"),
@@ -67,6 +71,25 @@ public class DuplicateBackfill {
 		// posting still wins over a new one.
 		int copies = keys.stream().mapToInt(store::regroup).sum();
 		return new Result(rows.size(), copies);
+	}
+
+	/** Finds nothing to do once the links are right. The statuses come first: regrouping reads them. */
+	private void repair() {
+		int statuses = jdbc.sql("""
+				update job_posting c set status = j.status from job_posting j
+				where c.duplicate_of = j.id and c.status <> j.status""").update();
+		List<String> hidden = jdbc.sql("""
+				select distinct p.match_key from job_posting p join job_posting c on c.duplicate_of = p.id
+				where p.match_key is not null and %s and not (cast(:closed as text) = any(c.extraction_warnings))"""
+			.formatted(PostingStore.CLOSED))
+			.param("closed", ExtractionService.NOT_A_JOB_WARNING)
+			.query(String.class)
+			.list();
+		hidden.forEach(store::regroup);
+		if (statuses > 0 || !hidden.isEmpty()) {
+			log.info("Repaired duplicate links: {} copies took their job's status, {} jobs moved to a live listing",
+					statuses, hidden.size());
+		}
 	}
 
 }

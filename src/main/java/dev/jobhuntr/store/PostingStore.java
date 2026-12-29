@@ -2,10 +2,11 @@ package dev.jobhuntr.store;
 
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 import dev.jobhuntr.embedding.LocalEmbedder;
+import dev.jobhuntr.extraction.ExtractionService;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -38,6 +39,7 @@ public class PostingStore {
 	 */
 	public boolean upsert(long rawDocumentId, String source, String sourceRef, String url, NormalisedPosting p,
 			float[] embedding, String extractorVersion, Instant firstSeen, Instant lastSeen) {
+		lock(); // before any row, as status changes do: the other order can deadlock
 		Written written = jdbc.sql("""
 				insert into job_posting (id, raw_document_id, source, source_ref, url, title, company, engagement,
 				  work_mode, rate_text, rate_min, rate_max, currency, rate_period, usd_day_est, rate_confidence,
@@ -106,19 +108,41 @@ public class PostingStore {
 	}
 
 	/**
-	 * Links a just-written posting (design D3). Unchanged key: nothing to do. Otherwise the posting's new
-	 * group and the group it left are both regrouped, so its former copies are re-homed by their own key
-	 * and links stay one level deep.
+	 * Links a just-written posting (design D3). A changed key moves it: its new group and the group it left
+	 * are both regrouped, so its former copies are re-homed by their own key and links stay one level
+	 * deep. A posting is parted from its group with only the decisions made on it (design D4a): a copy
+	 * that leaves, and the copies a job leaves behind, drop the status they had from the group. Closed
+	 * listings go along with their job, since they hold its history and pack.
 	 */
 	void link(String id, String key) {
 		lock();
-		List<String> found = jdbc.sql("select match_key from job_posting where id = :id")
+		Optional<Link> found = jdbc.sql("select match_key, duplicate_of from job_posting where id = :id")
 			.param("id", id)
-			.query((rs, n) -> rs.getString(1))
-			.list();
-		String current = found.isEmpty() ? null : found.getFirst();
+			.query((rs, n) -> new Link(rs.getString(1), rs.getString(2)))
+			.optional();
+		String current = found.map(Link::key).orElse(null);
 		if (key.equals(current)) {
+			// Only a closed listing that is a job again can change the group now.
+			if (jobIsClosed(id)) {
+				regroup(key);
+			}
 			return;
+		}
+		if (current != null) {
+			if (found.get().job() == null) {
+				jdbc.sql("update job_posting p set match_key = :key where duplicate_of = :id and " + CLOSED)
+					.param("key", key)
+					.param("id", id)
+					.param("closed", ExtractionService.NOT_A_JOB_WARNING)
+					.update();
+				jdbc.sql(OWN_STATUS + " and p.duplicate_of = :id and p.match_key = :old")
+					.param("id", id)
+					.param("old", current)
+					.update();
+			}
+			else {
+				jdbc.sql(OWN_STATUS + " and p.id = :id").param("id", id).update();
+			}
 		}
 		jdbc.sql("update job_posting set match_key = :key where id = :id").param("key", key).param("id", id).update();
 		regroup(key);
@@ -127,28 +151,44 @@ public class PostingStore {
 		}
 	}
 
+	private record Link(String key, String job) {
+	}
+
+	/** Whether posting {@code p}'s source stopped describing a job (parameter {@code closed}: the warning). */
+	static final String CLOSED = "cast(:closed as text) = any(p.extraction_warnings)";
+
 	/**
-	 * Takes a posting out of its group when its source no longer describes a job (it gets a key of its
-	 * own), so the group's next posting becomes the job and its live listings stay visible.
+	 * Gives postings the status last set on them, NEW if none. A NEW one keeps it: its job was reset by the
+	 * user after any older decision.
 	 */
-	public void unlinkNotAJob(long rawDocumentId) {
-		lock();
-		List<String[]> found = jdbc.sql("select id, match_key from job_posting where raw_document_id = :raw")
-			.param("raw", rawDocumentId)
-			.query((rs, n) -> new String[] { rs.getString(1), rs.getString(2) })
-			.list();
-		if (found.isEmpty()) {
-			return;
-		}
-		String id = found.getFirst()[0];
-		String old = found.getFirst()[1];
-		jdbc.sql("update job_posting set match_key = :key, duplicate_of = null where id = :id")
-			.param("key", "none:" + id)
+	private static final String OWN_STATUS = """
+			update job_posting p
+			set status = coalesce((select e.status from job_status_event e where e.job_id = p.id
+			                       order by e.at desc, e.id desc limit 1), 'NEW')
+			where p.status <> 'NEW'""";
+
+	private boolean jobIsClosed(String id) {
+		return jdbc.sql("""
+				select exists (select 1 from job_posting p
+				  where p.id = (select coalesce(duplicate_of, id) from job_posting where id = :id)
+				    and\s""" + CLOSED + ")")
 			.param("id", id)
-			.update();
-		if (old != null && !old.equals("none:" + id)) {
-			regroup(old);
-		}
+			.param("closed", ExtractionService.NOT_A_JOB_WARNING)
+			.query(Boolean.class)
+			.single();
+	}
+
+	/**
+	 * Regroups after a posting was flagged as no longer describing a job. It stays in its group, so the job
+	 * keeps its status, history and pack, but a live posting (if any) becomes the job.
+	 */
+	public void relinkClosed(long rawDocumentId) {
+		lock();
+		jdbc.sql("select match_key from job_posting where raw_document_id = :raw and match_key is not null")
+			.param("raw", rawDocumentId)
+			.query(String.class)
+			.optional()
+			.ifPresent(this::regroup);
 	}
 
 	/** Takes the linking lock for the rest of the transaction. */
@@ -158,27 +198,36 @@ public class PostingStore {
 
 	/**
 	 * Makes one posting with this key the job and the others its copies, which take the job's status;
-	 * returns the number of copies. The job is the one already triaged (status other than NEW, the most
-	 * recent change winning), so linking never hides a shortlisted or dismissed job behind a NEW one;
-	 * otherwise the current job stays the job, and failing that the earliest first seen. Copies always
-	 * carry their job's status (see {@link JobStatusService}), so an old status of a copy never takes over.
+	 * returns the number of copies. The status is the triaged one (other than NEW, the most recent change
+	 * winning), and its posting is the job, so linking never hides a shortlisted or dismissed job behind a
+	 * NEW one; otherwise the current job stays the job, and failing that the earliest first seen. A closed
+	 * listing (source no longer a job) is never the job while the group has a live one, but its status
+	 * still counts. Copies always carry their job's status (see {@link JobStatusService}), so an old
+	 * status of a copy never takes over.
 	 */
 	int regroup(String key) {
 		return jdbc.sql("""
-				with job as (
-				  select p.id from job_posting p
+				with decided as (
+				  select p.id, p.status from job_posting p
 				  where p.match_key = :key
 				  order by (p.status = 'NEW'),
 				    case when p.status <> 'NEW'
 				      then (select max(e.at) from job_status_event e where e.job_id = p.id) end desc nulls last,
 				    (p.duplicate_of is not null), p.first_seen_at, p.id
+				  limit 1),
+				job as (
+				  select p.id from job_posting p
+				  where p.match_key = :key
+				  order by (%s), (p.status = 'NEW'), (p.status <> 'NEW' and p.id <> (select id from decided)),
+				    (p.duplicate_of is not null), p.first_seen_at, p.id
 				  limit 1)
 				update job_posting p
 				set duplicate_of = nullif((select id from job), p.id),
-				    status = (select j.status from job_posting j where j.id = (select id from job))
+				    status = (select status from decided)
 				where p.match_key = :key
-				returning p.duplicate_of""")
+				returning p.duplicate_of""".formatted(CLOSED))
 			.param("key", key)
+			.param("closed", ExtractionService.NOT_A_JOB_WARNING)
 			.query((rs, n) -> rs.getString(1))
 			.list()
 			.stream()
