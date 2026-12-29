@@ -16,7 +16,7 @@ import dev.jobhuntr.domain.WorkMode;
  * @param skills canonical skill names, any-of
  * @param engagements engagement set
  * @param workModes work mode set; UNKNOWN postings are added when includeUnclear is set
- * @param eligibleFor ISO country the candidate works from
+ * @param eligibleFor ISO countries; keeps postings open to any of them
  * @param includeUnclear include remote scope UNCLEAR and work mode UNKNOWN
  * @param minRateUsdDay lower bound on usd_day_est
  * @param includeUnrated with minRateUsdDay, also include postings that have no USD/day estimate
@@ -27,7 +27,7 @@ import dev.jobhuntr.domain.WorkMode;
  * @param cursor next_cursor from the previous page of the same query; null for the first page
  */
 public record JobQuery(String text, List<String> skills, List<Engagement> engagements, List<WorkMode> workModes,
-		String eligibleFor, boolean includeUnclear, Integer minRateUsdDay, boolean includeUnrated,
+		List<String> eligibleFor, boolean includeUnclear, Integer minRateUsdDay, boolean includeUnrated,
 		List<JobStatus> statuses, Instant firstSeenAfter, Sort sort, int limit, String cursor) {
 
 	public enum Sort {
@@ -42,7 +42,7 @@ public record JobQuery(String text, List<String> skills, List<Engagement> engage
 		engagements = engagements == null ? List.of() : List.copyOf(engagements);
 		workModes = workModes == null ? List.of() : List.copyOf(workModes);
 		statuses = statuses == null ? List.of() : List.copyOf(statuses);
-		eligibleFor = eligibleFor == null || eligibleFor.isBlank() ? null : eligibleFor.strip();
+		eligibleFor = eligibleFor == null ? List.of() : List.copyOf(eligibleFor);
 		if (limit < 1) {
 			throw new IllegalArgumentException("limit must be at least 1");
 		}
@@ -67,7 +67,7 @@ public record JobQuery(String text, List<String> skills, List<Engagement> engage
 	 */
 	String fingerprint() {
 		return String.join("|", String.valueOf(text), skills.toString(), engagements.toString(), workModes.toString(),
-				String.valueOf(eligibleFor), String.valueOf(includeUnclear), String.valueOf(minRateUsdDay),
+				eligibleFor.toString(), String.valueOf(includeUnclear), String.valueOf(minRateUsdDay),
 				String.valueOf(includeUnrated), statuses.toString(), effectiveSort().name());
 	}
 

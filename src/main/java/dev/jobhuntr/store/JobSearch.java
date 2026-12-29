@@ -122,15 +122,18 @@ public class JobSearch {
 			and.add("work_mode = any(cast(:workModes as text[]))");
 			params.put("workModes", modes.toArray(String[]::new));
 		}
-		if (q.eligibleFor() != null) {
-			String country = q.eligibleFor().toUpperCase(Locale.ROOT);
+		if (!q.eligibleFor().isEmpty()) {
 			String eligible = "remote_scope in ('WORLDWIDE', 'TIMEZONE_RESTRICTED')"
 					+ " or (remote_scope = 'REGION_RESTRICTED' and allowed_regions && cast(:covering as text[]))";
 			if (q.includeUnclear()) {
 				eligible += " or remote_scope = 'UNCLEAR'";
 			}
 			and.add("(" + eligible + ")");
-			params.put("covering", regions.covering(country).toArray(String[]::new));
+			params.put("covering", q.eligibleFor()
+				.stream()
+				.flatMap(c -> regions.covering(c.strip().toUpperCase(Locale.ROOT)).stream())
+				.distinct()
+				.toArray(String[]::new));
 		}
 		else if (!q.includeUnclear()) {
 			and.add("remote_scope <> 'UNCLEAR'");

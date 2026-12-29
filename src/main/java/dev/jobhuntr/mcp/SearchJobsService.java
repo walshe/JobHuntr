@@ -164,14 +164,15 @@ public class SearchJobsService {
 			applied.put("work_modes", Applied.of(workModes, Origin.DEFAULT));
 		}
 
-		String country = null;
+		List<String> countries = List.of();
 		if (a.eligibleFor() != null && !a.eligibleFor().isBlank()) {
-			country = country(a.eligibleFor());
-			applied.put("eligible_for", Applied.of(country, Origin.ARGUMENT));
+			countries = List.of(country(a.eligibleFor()));
+			applied.put("eligible_for", Applied.of(countries.getFirst(), Origin.ARGUMENT));
 		}
-		else if (p != null && p.homeCountry() != null) {
-			country = p.homeCountry();
-			applied.put("eligible_for", Applied.of(country, Origin.PROFILE));
+		else if (p != null && !p.eligibleCountries().isEmpty()) {
+			countries = p.eligibleCountries();
+			applied.put("eligible_for",
+					Applied.of(countries.size() == 1 ? countries.getFirst() : countries, Origin.PROFILE));
 		}
 
 		boolean includeUnclear = a.includeUnclear() == null || a.includeUnclear();
@@ -217,7 +218,7 @@ public class SearchJobsService {
 		applied.put("sort", Applied.of(sort.name().toLowerCase(Locale.ROOT),
 				a.sort() == null || a.sort().isBlank() ? Origin.DEFAULT : Origin.ARGUMENT));
 
-		JobPage page = search.search(new JobQuery(text, skillList, engagements, workModes, country, includeUnclear,
+		JobPage page = search.search(new JobQuery(text, skillList, engagements, workModes, countries, includeUnclear,
 				minRate, includeUnrated, statuses, firstSeenAfter, sort, limit, blankToNull(a.cursor())));
 		return new Result(applied, page.rows().stream().map(SearchJobsService::row).toList(), page.nextCursor(),
 				page.total());

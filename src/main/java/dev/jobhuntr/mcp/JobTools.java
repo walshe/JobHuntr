@@ -81,7 +81,8 @@ public class JobTools {
 			@McpToolParam(required = false, description = """
 					ISO 3166-1 alpha-2 country the user works from, e.g. IE. Keeps postings open to that \
 					country: WORLDWIDE, region-restricted to a region containing it (EU, EMEA, ...), and \
-					timezone-restricted ones. Default: the profile's home_country.""") String eligible_for,
+					timezone-restricted ones. Default: the profile's home_country and also_eligible_for \
+					(postings open to any of them).""") String eligible_for,
 			@McpToolParam(required = false, description = """
 					Include postings whose remote eligibility is UNCLEAR or work mode UNKNOWN. Default true.""") Boolean include_unclear,
 			@McpToolParam(required = false, description = """

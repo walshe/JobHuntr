@@ -99,8 +99,8 @@ public class TriagePrompt {
 				(e.g. remote scope UNCLEAR, work mode UNKNOWN, no rate, engagement UNKNOWN), call `get_job` \
 				for it and read the description.
 				3. Decide for each posting, judging in this order:
-				   1. **Eligibility** — can I work it from my home country, remotely, under my work modes? \
-				If clearly not, DISMISS.
+				   1. **Eligibility** — can I work it from my home country, remotely, under my work modes? A \
+				posting open only to a country in my `also_eligible_for` counts as eligible. If clearly not, DISMISS.
 				   2. **Rate** — clearly below my minimum → DISMISS; not stated is not a reason to dismiss.
 				   3. **Skills fit** — against my core skills and the things I want to avoid.
 				   4. **My notes** — anything else in the profile.

@@ -64,7 +64,8 @@ Flow: propose → implement the tasks group by group, ticking checkboxes in `tas
 wrappers for these steps in `.claude/skills/` and `.claude/commands/opsx/`. Other tools can follow
 the same steps by hand or with the `openspec` CLI.
 
-**Current work in progress:** none. Recently archived: `duplicate-postings` (the same job listed many
+**Current work in progress:** `also-eligible-countries` (`also_eligible_for` in `profile.yaml`: searches also
+keep postings open to these countries). Proposal in `openspec/changes/also-eligible-countries/`. Recently archived: `duplicate-postings` (the same job listed many
 times, e.g. once per city, is linked to one job: `duplicate_of`, `match_key`; search shows each job once
 with its listings, and the status is the job's; linking and status changes take one lock, before any
 posting row: `PostingStore.lock`), `application-pack` (application packs on

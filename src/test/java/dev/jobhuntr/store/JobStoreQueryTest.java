@@ -98,6 +98,16 @@ class JobStoreQueryTest {
 	}
 
 	@Test
+	void severalCountriesKeepPostingsOpenToAnyOfThem() {
+		String eu = add(p -> p.scope("REGION_RESTRICTED").regions("EU"));
+		String gb = add(p -> p.scope("REGION_RESTRICTED").regions("GB"));
+		add(p -> p.scope("REGION_RESTRICTED").regions("US"));
+
+		assertThat(ids(query(q -> q.eligibleFor("IE")))).containsExactly(eu);
+		assertThat(ids(query(q -> q.eligibleFor("IE", "GB")))).containsExactlyInAnyOrder(eu, gb);
+	}
+
+	@Test
 	void withoutCountryUnclearScopeIsDroppedOnlyWhenAsked() {
 		String clear = add(p -> p.scope("REGION_RESTRICTED").regions("US"));
 		String unclear = add(p -> p.scope("UNCLEAR"));
@@ -334,7 +344,7 @@ class JobStoreQueryTest {
 		List<String> skills;
 		List<Engagement> engagements;
 		List<WorkMode> workModes;
-		String eligibleFor;
+		List<String> eligibleFor;
 		boolean includeUnclear = true;
 		Integer minRate;
 		boolean includeUnrated = true;
@@ -348,7 +358,7 @@ class JobStoreQueryTest {
 		Q skills(String... s) { skills = List.of(s); return this; }
 		Q engagements(Engagement... e) { engagements = List.of(e); return this; }
 		Q workModes(WorkMode... m) { workModes = List.of(m); return this; }
-		Q eligibleFor(String c) { eligibleFor = c; return this; }
+		Q eligibleFor(String... c) { eligibleFor = List.of(c); return this; }
 		Q includeUnclear(boolean b) { includeUnclear = b; return this; }
 		Q minRate(int r) { minRate = r; return this; }
 		Q includeUnrated(boolean b) { includeUnrated = b; return this; }

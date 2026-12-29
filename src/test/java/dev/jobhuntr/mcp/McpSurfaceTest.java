@@ -227,6 +227,24 @@ class McpSurfaceTest {
 	}
 
 	@Test
+	void otherEligibleCountriesWidenTheDefaultSearch() throws IOException {
+		String gb = add("UK remote", "CONTRACT", 600, "REGION_RESTRICTED", List.of("GB"), NOW);
+		String eu = add("EU remote", "CONTRACT", 600, "REGION_RESTRICTED", List.of("EU"), NOW);
+		add("US remote", "CONTRACT", 600, "REGION_RESTRICTED", List.of("US"), NOW);
+		assertThat(ids(json(call("search_jobs", Map.of())))).containsExactly(eu);
+
+		Files.writeString(PROFILE, PROFILE_YAML + "also_eligible_for: [GB]\n");
+		JsonNode r = json(call("search_jobs", Map.of()));
+		assertThat(ids(r)).containsExactlyInAnyOrder(gb, eu);
+		JsonNode eligible = r.get("applied_filters").get("eligible_for");
+		assertThat(strings(eligible.get("value"))).containsExactly("IE", "GB");
+		assertThat(eligible.get("origin").asString()).isEqualTo("profile");
+
+		// A country given in the call replaces them all.
+		assertThat(ids(json(call("search_jobs", Map.of("eligible_for", "IE"))))).containsExactly(eu);
+	}
+
+	@Test
 	void explicitArgumentsOverrideTheProfile() {
 		add("Contract", "CONTRACT", 600, "WORLDWIDE", List.of(), NOW);
 		String perm = add("Permanent", "PERMANENT", 600, "WORLDWIDE", List.of(), NOW);
