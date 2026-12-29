@@ -66,6 +66,20 @@ flowchart LR
     Q --> DB
 ```
 
+### Duplicate postings
+
+Sources often list one job many times, for example once per city. Postings with the same company, title
+and engagement type (ignoring case, punctuation and tags such as "(m/w/d)") are linked as one job. Without
+a company name, the description has to be the same too.
+
+- Search shows each job once, with `listings` saying how many places it is listed. `get_job` gives every
+  link.
+- The status belongs to the job: dismiss it once and its other listings, and later reposts, stay hidden.
+- Nothing is deleted: each posting keeps its own link and text, and its id still finds the job.
+
+Two different openings with the same company, title and engagement type also count as one job; their links
+are all in `get_job`. Postings stored by an older version are linked the first time the app starts.
+
 ### Retrieval for Claude (agentic RAG)
 
 Search is the retrieval half of a retrieval-augmented generation (RAG) setup. Claude, not JobHuntr,
@@ -430,7 +444,7 @@ The decisions behind this, and the client quirks found along the way, are in
 | `refresh_sources` | trigger | Starts an ingestion run, for all sources or the ones named. `wait: true` keeps the call open, streams progress and returns the run summary. Otherwise it returns a `run_id` straight away. |
 | `get_run` | read | A run's status and per-source counts and errors |
 | `search_jobs` | read | Search by text, skills, engagement, work mode, eligibility country, minimum rate, status and recency. Defaults come from your profile and are echoed back in `applied_filters`. Paged with `next_cursor`. |
-| `get_job` | read | Every extracted field, the source links, the status history and the (truncated) description |
+| `get_job` | read | Every extracted field, the links of all the job's listings, the status history and the (truncated) description |
 | `set_job_status` | write | Set NEW / SHORTLISTED / APPLIED / IN_PROCESS / OFFER / REJECTED / DISMISSED on up to 50 ids, with an optional note. Shortlisting queues an [application pack](#application-packs-optional) when packs are on (`packs_queued`). |
 | `prepare_application` | write | Build or rebuild a job's application pack now, optionally with another CV variant or your own cover note |
 
