@@ -18,7 +18,7 @@ The tool SHALL accept:
 
 It SHALL return a JSON object with:
 - `applied_filters`: every filter actually applied, including defaults and their origin (argument or profile);
-- `results`: rows of {id, title, company, engagement, rate {text, usd_day_est, confidence}, remote {mode, scope, regions, tz}, skills (at most 6), summary, first_seen (date), status, listings (the number of postings of this job: 1 plus its copies)};
+- `results`: rows of {id, title, company, engagement, rate {text, usd_day_est, confidence}, remote {mode, scope, regions, tz}, skills (at most 6), summary, first_seen (date), status, listings (the number of postings of this job: 1 plus its copies whose source still describes a job)};
 - `next_cursor` (null when no more results);
 - `total_estimate`.
 
@@ -41,7 +41,7 @@ Rows SHALL NOT include the full description.
 - **THEN** it SHALL appear once with listings 3
 
 ### Requirement: get_job tool
-The tool SHALL accept `id` (required) and `description_chars` (int, optional, default 4000) and SHALL return the full posting fields, the description truncated to description_chars (with a truncation flag), listings [{source, url, posted_at}] of the job and each of its copies (the job first), status history [{status, note, at}], and extraction {model, version, warnings}. Given a copy's id, it SHALL return the job.
+The tool SHALL accept `id` (required) and `description_chars` (int, optional, default 4000) and SHALL return the full posting fields, the description truncated to description_chars (with a truncation flag), listings [{source, url, posted_at}] of the job and each of its copies whose source still describes a job (the job first), status history [{status, note, at}], and extraction {model, version, warnings}. Given a copy's id, it SHALL return the job.
 
 #### Scenario: Truncated description
 - **WHEN** get_job is called for a posting with a 10,000-character description and default description_chars

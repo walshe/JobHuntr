@@ -74,8 +74,18 @@ public class PackQueue implements DisposableBean {
 	}
 
 	private void queueEach(List<String> jobIds, List<String> queued) {
-		for (String id : jobIds) {
-			if (builder.existing(id).isPresent()) {
+		for (String given : jobIds) {
+			// A copy's id builds its job's pack; the result still lists the id as given.
+			String id;
+			try {
+				id = builder.jobOf(given);
+				if (builder.existing(id).isPresent()) {
+					continue;
+				}
+			}
+			catch (RuntimeException e) {
+				// One failed lookup must not cost the other ids their packs.
+				log.warn("Could not queue the application pack for {}: {}", given, e.getMessage());
 				continue;
 			}
 			if (pending.add(id)) {
@@ -94,7 +104,7 @@ public class PackQueue implements DisposableBean {
 					continue;
 				}
 			}
-			queued.add(id);
+			queued.add(given);
 		}
 	}
 
@@ -109,10 +119,10 @@ public class PackQueue implements DisposableBean {
 				return;
 			}
 			List<String> ids = jdbc.sql("""
-					select p.id from job_posting p
+					select distinct coalesce(p.duplicate_of, p.id) as job from job_posting p
 					where p.status = 'SHORTLISTED'
 					  and (select max(e.at) from job_status_event e where e.job_id = p.id and e.status = 'SHORTLISTED') >= :since
-					order by p.id""")
+					order by job""")
 				.param("since", java.sql.Timestamp.from(Instant.now().minus(Duration.ofDays(requeueDays))))
 				.query(String.class)
 				.list();

@@ -28,7 +28,8 @@ import org.springframework.stereotype.Repository;
  *
  * <p>
  * Postings whose source document turned out not to be a job ({@link ExtractionService#NOT_A_JOB_WARNING})
- * are never returned.
+ * are never returned, nor are copies of another job (duplicate-postings change, design D4): each job
+ * comes once, with the number of its listings that still describe a job.
  */
 @Repository
 public class JobSearch {
@@ -38,7 +39,9 @@ public class JobSearch {
 
 	private static final String COLUMNS = """
 			id, title, company, engagement, rate_text, usd_day_est, rate_confidence, work_mode, remote_scope,
-			allowed_regions, tz_overlap, skills, summary, first_seen_at, status""";
+			allowed_regions, tz_overlap, skills, summary, first_seen_at, status,
+			1 + (select count(*) from job_posting c where c.duplicate_of = job_posting.id
+			  and not (cast(:notAJob as text) = any(c.extraction_warnings))) as listings""";
 
 	private final JdbcClient jdbc;
 
@@ -99,6 +102,7 @@ public class JobSearch {
 
 	private String filters(JobQuery q, Map<String, Object> params) {
 		List<String> and = new ArrayList<>();
+		and.add("duplicate_of is null");
 		and.add("not (cast(:notAJob as text) = any(extraction_warnings))");
 		params.put("notAJob", ExtractionService.NOT_A_JOB_WARNING);
 
@@ -199,7 +203,7 @@ public class JobSearch {
 				rs.getString("rate_confidence"), rs.getString("work_mode"), rs.getString("remote_scope"),
 				strings(rs.getArray("allowed_regions")), rs.getString("tz_overlap"), strings(rs.getArray("skills")),
 				rs.getString("summary"), rs.getTimestamp("first_seen_at").toInstant(), rs.getString("status"),
-				distance);
+				distance, rs.getInt("listings"));
 	}
 
 	private static List<String> strings(Array a) throws SQLException {

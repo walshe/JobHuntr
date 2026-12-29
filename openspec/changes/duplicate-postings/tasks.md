@@ -27,10 +27,12 @@
 
 ## 3. Reading and status
 
-- [ ] 3.1 Query and `search_jobs`: jobs only; `listings` = 1 + copies
-- [ ] 3.2 `get_job`: a copy's id returns the job; listings of the job and its copies, the job first
-- [ ] 3.3 `set_job_status` and `prepare_application`: a copy's id acts on its job and is reported as given
-- [ ] 3.4 Tests through the tools: search shows one job with its listings, copy ids resolve, a repost of a dismissed job stays hidden
+- [x] 3.1 Query and `search_jobs`: jobs only; `listings` = 1 + copies
+- [x] 3.2 `get_job`: a copy's id returns the job; listings of the job and its copies, the job first
+- [x] 3.3 `set_job_status` and `prepare_application`: a copy's id acts on its job and is reported as given
+- [x] 3.4 Tests through the tools: search shows one job with its listings, copy ids resolve, a repost of a dismissed job stays hidden
+- [x] 3.5 Review fixes: a leaving copy drops its inherited status; closed listings stay in the group but are never the job of a live one; history of all postings; one lock order; startup repair of earlier links. Tests for each
+- [x] 3.6 Second review: the repair keeps a decision made on a copy; a closed listing that becomes another job takes its decision along; a rebuilt pack's folder is named after the job. Tests for each
 
 ## 4. Finish
 

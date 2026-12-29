@@ -208,6 +208,84 @@ class PackIntegrationTest {
 	}
 
 	@Test
+	void aCopysIdBuildsItsJobsPackOnce() throws Exception {
+		String job = add("Integration Engineer", "Example Corp");
+		String copy = add("Integration Engineer", "Example Corp");
+
+		JsonNode r = json(jobTools.setJobStatus(List.of(copy), JobStatus.SHORTLISTED, null));
+
+		assertThat(strings(r.get("updated"))).containsExactly(copy);
+		assertThat(strings(r.get("packs_queued"))).containsExactly(copy);
+		awaitIdle();
+		Path folder = PackFolder.find(ROOT, job).orElseThrow();
+		assertThat(folder.getFileName().toString()).endsWith("-" + job);
+		assertThat(PackFolder.find(ROOT, copy)).isEmpty();
+		assertThat(builder.existing(copy)).contains(folder);
+		assertThat(status(job)).isEqualTo("SHORTLISTED");
+
+		// prepare_application with the copy's id rebuilds the job's pack.
+		PackBuilder.Result rebuilt = builder.build(copy, null, "Hi, a note of my own.");
+		assertThat(rebuilt.folder()).isEqualTo(folder);
+		assertThat(Files.readString(folder.resolve("cover-note.md"))).contains("a note of my own");
+	}
+
+	@Test
+	void aPackBuiltBeforeLinkingIsFoundAndNotBuiltAgain() throws Exception {
+		String job = add("Search Engineer", "Example Corp");
+		String copy = add("Search Engineer", "Example Corp");
+		// As before linking: the copy stood alone and got its own pack, with the user's note.
+		jdbc.sql("update job_posting set duplicate_of = null, match_key = 'none:' || id where id = :id")
+			.param("id", copy)
+			.update();
+		builder.build(copy, null, "My own note.");
+		Path folder = PackFolder.find(ROOT, copy).orElseThrow();
+		int before = calls.get();
+		jdbc.sql("update job_posting set duplicate_of = :job, match_key = (select match_key from job_posting where id = :job) where id = :id")
+			.param("job", job)
+			.param("id", copy)
+			.update();
+
+		assertThat(builder.existing(job)).contains(folder);
+		JsonNode r = json(jobTools.setJobStatus(List.of(job), JobStatus.SHORTLISTED, null));
+		assertThat(strings(r.get("packs_queued"))).isEmpty();
+
+		// A rebuild keeps the user's note, and names the folder after the job: the copy may leave later.
+		PackBuilder.Result rebuilt = builder.build(job, null, null);
+		assertThat(rebuilt.folder().getFileName().toString()).endsWith("-" + job);
+		assertThat(Files.readString(rebuilt.folder().resolve("cover-note.md"))).contains("My own note.");
+		assertThat(PackFolder.find(ROOT, job)).contains(rebuilt.folder());
+		assertThat(PackFolder.find(ROOT, copy)).isEmpty();
+		assertThat(builder.existing(copy)).contains(rebuilt.folder());
+		assertThat(calls.get()).isGreaterThanOrEqualTo(before);
+	}
+
+	@Test
+	void aClosedListingsPackStaysWithTheJob() throws Exception {
+		String closed = add("Billing Engineer", "Example Corp");
+		String live = add("Billing Engineer", "Example Corp");
+		jobTools.setJobStatus(List.of(closed), JobStatus.SHORTLISTED, null);
+		awaitIdle();
+		Path folder = PackFolder.find(ROOT, closed).orElseThrow();
+		int paid = calls.get();
+
+		jdbc.sql("update job_posting set extraction_warnings = array[:w] where id = :id")
+			.param("w", dev.jobhuntr.extraction.ExtractionService.NOT_A_JOB_WARNING)
+			.param("id", closed)
+			.update();
+		postings.relinkClosed(jdbc.sql("select raw_document_id from job_posting where id = :id")
+			.param("id", closed)
+			.query(Long.class)
+			.single());
+
+		assertThat(details.jobOf(closed)).contains(live);
+		assertThat(status(live)).isEqualTo("SHORTLISTED");
+		assertThat(builder.existing(live)).contains(folder);
+		queue.requeueAfterStart();
+		awaitIdle();
+		assertThat(calls.get()).as("no second paid pack").isEqualTo(paid);
+	}
+
+	@Test
 	void shortlistingAgainQueuesNothing() throws Exception {
 		String id = add("Platform Engineer", "Example Corp");
 		jobTools.setJobStatus(List.of(id), JobStatus.SHORTLISTED, null);

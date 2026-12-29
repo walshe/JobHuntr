@@ -229,6 +229,7 @@ public class ExtractionService implements RunStep {
 			}
 			if (!o.posting().isJobPosting()) {
 				tx.executeWithoutResult(s -> {
+					postings.lock(); // before any posting row, as status changes do
 					mark(p.id(), "SKIPPED", version, null);
 					flagNoLongerAJob(p.id(), version);
 				});
@@ -274,6 +275,7 @@ public class ExtractionService implements RunStep {
 			.param("v", version)
 			.param("id", rawId)
 			.update();
+		postings.relinkClosed(rawId);
 	}
 
 	private void mark(long id, String state, String version, String error) {
