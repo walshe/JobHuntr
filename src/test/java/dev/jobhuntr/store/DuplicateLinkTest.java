@@ -360,6 +360,10 @@ class DuplicateLinkTest {
 		String staleDismissed = write("Acme", "PHP Developer", "CONTRACT", "y", 1);
 		status(dismissed, "DISMISSED", 2);
 		status(staleDismissed, "DISMISSED", 2);
+		status(reset, "NEW", 3);
+		String untouched = write("Acme", "Rust Developer", "CONTRACT", "x", 0);
+		String decidedCopy = write("Acme", "Rust Developer", "CONTRACT", "y", 1);
+		status(decidedCopy, "SHORTLISTED", 2); // that version set a copy's own status
 		flag(closed);
 
 		backfill.run();
@@ -369,6 +373,36 @@ class DuplicateLinkTest {
 		assertThat(duplicateOf(closed)).isEqualTo(live);
 		assertThat(duplicateOf(staleDismissed)).isEqualTo(reset);
 		assertThat(statusOf(staleDismissed)).isEqualTo("NEW");
+		assertThat(statusOf(untouched)).isEqualTo("SHORTLISTED");
+		assertThat(statusOf(decidedCopy)).isEqualTo("SHORTLISTED");
+	}
+
+	@Test
+	void aClosedListingThatBecomesAnotherJobTakesItsDecisionAlong() {
+		String closed = write("Acme", "Java Developer", "CONTRACT", "x", 0);
+		String live = write("Acme", "Java Developer", "CONTRACT", "y", 1);
+		statuses.setStatus(List.of(closed), JobStatus.DISMISSED, null);
+		close(closed);
+		assertThat(statusOf(live)).isEqualTo("DISMISSED");
+
+		rewrite(rawOf(closed), "Acme", "Kotlin Developer", "CONTRACT", "x");
+
+		assertThat(statusOf(closed)).isEqualTo("DISMISSED");
+		assertThat(duplicateOf(live)).isNull();
+		assertThat(statusOf(live)).isEqualTo("NEW");
+	}
+
+	@Test
+	void aLaterDecisionOnTheLiveJobStaysWhenItsClosedListingLeaves() {
+		String closed = write("Acme", "Java Developer", "CONTRACT", "x", 0);
+		String live = write("Acme", "Java Developer", "CONTRACT", "y", 1);
+		status(closed, "SHORTLISTED", 2);
+		close(closed);
+		statuses.setStatus(List.of(live), JobStatus.APPLIED, null);
+
+		rewrite(rawOf(closed), "Acme", "Kotlin Developer", "CONTRACT", "x");
+
+		assertThat(statusOf(live)).isEqualTo("APPLIED");
 	}
 
 	// --- helpers ----------------------------------------------------------------------------------

@@ -75,9 +75,16 @@ public class DuplicateBackfill {
 
 	/** Finds nothing to do once the links are right. The statuses come first: regrouping reads them. */
 	private void repair() {
+		// That version let a status be set on a copy, so the latest change on any posting is the job's.
 		int statuses = jdbc.sql("""
-				update job_posting c set status = j.status from job_posting j
-				where c.duplicate_of = j.id and c.status <> j.status""").update();
+				with mixed as (
+				  select j.id, coalesce((select e.status from job_status_event e
+				      where e.job_id in (select id from job_posting where id = j.id or duplicate_of = j.id)
+				      order by e.at desc, e.id desc limit 1), j.status) as status
+				  from job_posting j
+				  where exists (select 1 from job_posting c where c.duplicate_of = j.id and c.status <> j.status))
+				update job_posting p set status = m.status from mixed m
+				where (p.id = m.id or p.duplicate_of = m.id) and p.status <> m.status""").update();
 		List<String> hidden = jdbc.sql("""
 				select distinct p.match_key from job_posting p join job_posting c on c.duplicate_of = p.id
 				where p.match_key is not null and %s and not (cast(:closed as text) = any(c.extraction_warnings))"""
@@ -87,7 +94,7 @@ public class DuplicateBackfill {
 			.list();
 		hidden.forEach(store::regroup);
 		if (statuses > 0 || !hidden.isEmpty()) {
-			log.info("Repaired duplicate links: {} copies took their job's status, {} jobs moved to a live listing",
+			log.info("Repaired duplicate links: {} postings took their job's status, {} jobs moved to a live listing",
 					statuses, hidden.size());
 		}
 	}

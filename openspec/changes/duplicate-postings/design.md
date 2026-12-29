@@ -69,15 +69,17 @@ group (tried first): the job then lost its history and pack, and a second paid p
 A posting whose key changes takes along only the decisions made on it. A copy that leaves, and the copies
 a job leaves behind, go back to the last status set on them (NEW if none): an inherited status could
 otherwise dismiss a job the user has never seen. A job that leaves keeps its status and takes its closed
-listings along. The cost is that a former copy of a dismissed job can show up once as NEW.
+listings along. A closed listing that leaves with the group's latest decision (its page now describes
+another job) resets the postings it leaves behind in the same way. Rebuilding a pack found under a copy
+renames its folder after the job, so a copy that leaves later does not take the job's pack. The cost is that a former copy of a dismissed job can show up once as NEW.
 
 ### D5. Backfill in a Java migration step, not SQL
 The match key needs the Java normaliser, so a startup step keys every posting that has no key and
 regroups the keys it touched, by the D3 rule. It works only on postings without a key, so after the
 first startup it has nothing to do (no bookkeeping table). Postings extracted after the upgrade but
 before the backfill runs are in the regrouped groups too, so an older triaged posting still wins.
-The step also repairs, at every startup, links made by an earlier version (copies without their job's
-status, closed listings hiding live ones); once repaired, it finds nothing.
+The step also repairs, at every startup, links made by an earlier version (postings of one job with
+different statuses, where the latest change on any of them wins; closed listings hiding live ones); once repaired, it finds nothing.
 Flyway V2 only adds the columns and indexes.
 
 ## Risks / Trade-offs
@@ -88,5 +90,9 @@ Flyway V2 only adds the columns and indexes.
   current data, with 53-97% of their description words shared, and requiring the same text would drop
   them all). The listings show both links, so the user
   can still see them; the status covers both.
+- Status changes are recorded on the job, not on the id the caller gave. If a closed listing's job passes
+  to a copy, the status is then changed through the old id, and the old listing later reopens as a
+  different job, it returns with its status from before that change. Accepted: the chain is unlikely, and
+  recording the given id needs a schema change.
 - Postings without a company and with slightly different descriptions stay apart, so a few duplicates
   remain.

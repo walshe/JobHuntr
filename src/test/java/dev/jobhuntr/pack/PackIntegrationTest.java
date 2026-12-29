@@ -249,11 +249,13 @@ class PackIntegrationTest {
 		JsonNode r = json(jobTools.setJobStatus(List.of(job), JobStatus.SHORTLISTED, null));
 		assertThat(strings(r.get("packs_queued"))).isEmpty();
 
-		// A rebuild uses that folder and keeps the user's note.
+		// A rebuild keeps the user's note, and names the folder after the job: the copy may leave later.
 		PackBuilder.Result rebuilt = builder.build(job, null, null);
-		assertThat(rebuilt.folder()).isEqualTo(folder);
-		assertThat(Files.readString(folder.resolve("cover-note.md"))).contains("My own note.");
-		assertThat(PackFolder.find(ROOT, job)).isEmpty();
+		assertThat(rebuilt.folder().getFileName().toString()).endsWith("-" + job);
+		assertThat(Files.readString(rebuilt.folder().resolve("cover-note.md"))).contains("My own note.");
+		assertThat(PackFolder.find(ROOT, job)).contains(rebuilt.folder());
+		assertThat(PackFolder.find(ROOT, copy)).isEmpty();
+		assertThat(builder.existing(copy)).contains(rebuilt.folder());
 		assertThat(calls.get()).isGreaterThanOrEqualTo(before);
 	}
 

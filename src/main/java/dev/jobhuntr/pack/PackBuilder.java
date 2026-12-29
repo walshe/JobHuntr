@@ -418,7 +418,7 @@ public class PackBuilder {
 				new PackManifest(job.id(), s.choice().variant().name(), s.choice().requested(), s.choice().scores(),
 						s.headline(), d.promptVersion(), d.model(), Instant.now(), s.files(), warnings, s.noteSupplied())
 					.write(folder);
-				return Optional.of(new Result(folder.toAbsolutePath(), s.files(), s.choice().variant().name(),
+				return Optional.of(new Result(nameAfterJob(folder, job).toAbsolutePath(), s.files(), s.choice().variant().name(),
 						s.headline(), s.note(), warnings));
 			}
 			catch (IOException | RuntimeException e) {
@@ -440,6 +440,23 @@ public class PackBuilder {
 				throw new PackException("Could not write the pack for " + job.id() + " (the previous pack was kept): "
 						+ e.getMessage());
 			}
+		}
+	}
+
+	/**
+	 * Renames a folder named after a copy to the job's own name, once it holds the job's pack: the copy may
+	 * turn out to be another job, and must not take the pack along. Failing that, the folder stays usable.
+	 */
+	private Path nameAfterJob(Path folder, JobDetails.Detail job) {
+		if (PackFolder.find(root, job.id()).isPresent()) {
+			return folder;
+		}
+		try {
+			return Files.move(folder, root.resolve(PackFolder.folderName(job.company(), job.title(), job.id())));
+		}
+		catch (IOException e) {
+			log.warn("Could not rename {} after its job {}: {}", folder, job.id(), e.getMessage());
+			return folder;
 		}
 	}
 

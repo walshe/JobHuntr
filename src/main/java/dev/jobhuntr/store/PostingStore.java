@@ -142,6 +142,13 @@ public class PostingStore {
 			}
 			else {
 				jdbc.sql(OWN_STATUS + " and p.id = :id").param("id", id).update();
+				if (madeTheLatestDecision(id, current)) {
+					// Its decision leaves with it, so the others must not keep a status from it.
+					jdbc.sql(OWN_STATUS + " and p.match_key = :old and p.id <> :id")
+						.param("old", current)
+						.param("id", id)
+						.update();
+				}
 			}
 		}
 		jdbc.sql("update job_posting set match_key = :key where id = :id").param("key", key).param("id", id).update();
@@ -166,6 +173,18 @@ public class PostingStore {
 			set status = coalesce((select e.status from job_status_event e where e.job_id = p.id
 			                       order by e.at desc, e.id desc limit 1), 'NEW')
 			where p.status <> 'NEW'""";
+
+	/** Whether the group's latest status change is on this posting: a copy only if its listing had closed. */
+	private boolean madeTheLatestDecision(String id, String key) {
+		return jdbc.sql("""
+				select coalesce((select e.job_id = :id from job_status_event e
+				  join job_posting p on p.id = e.job_id
+				  where p.match_key = :key order by e.at desc, e.id desc limit 1), false)""")
+			.param("id", id)
+			.param("key", key)
+			.query(Boolean.class)
+			.single();
+	}
 
 	private boolean jobIsClosed(String id) {
 		return jdbc.sql("""
