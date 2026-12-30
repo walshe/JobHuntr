@@ -111,7 +111,7 @@ public class SourcesProperties {
 		private List<String> regions = new ArrayList<>(List.of("europe", "global"));
 
 		/** Countries searched one by one, ISO alpha-2: a region search can hide a role's posting for one country. */
-		private List<String> countries = new ArrayList<>(List.of("IE", "GB", "PL", "IL", "AE", "HK"));
+		private List<String> countries = new ArrayList<>(List.of("IE", "GB", "FR", "BE", "NL", "PL", "IL", "AE", "HK"));
 
 		/** getwork.dev role families; empty means all roles. */
 		private List<String> roles = new ArrayList<>(List.of("backend", "software", "fullstack", "ml"));

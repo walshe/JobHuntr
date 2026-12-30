@@ -8,7 +8,7 @@ jobs for Ireland, the UK, Poland, Israel, the UAE and Hong Kong together, and 17
 ## What Changes
 
 - New source `getwork`, reading the JSON API: remote jobs in a configurable list of countries
-  (default IE, GB, PL, IL, AE, HK), in Europe and worldwide, limited to a configurable list of roles (default backend,
+  (default IE, GB, FR, BE, NL, PL, IL, AE, HK), in Europe and worldwide, limited to a configurable list of roles (default backend,
   software, fullstack, ml).
 - Jobs of listed companies (default Elastic) are read whatever their work mode, because the site marks
   their country-wide jobs as on-site.
