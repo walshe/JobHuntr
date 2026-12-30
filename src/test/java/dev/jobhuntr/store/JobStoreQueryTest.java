@@ -144,6 +144,39 @@ class JobStoreQueryTest {
 	}
 
 	@Test
+	void oldUnreviewedJobsAreLeftOut() {
+		Instant cutoff = NOW.minus(Duration.ofDays(14));
+		Instant old = NOW.minus(Duration.ofDays(40));
+		String recent = add(p -> p.posted(cutoff));
+		add(p -> p.posted(cutoff.minusSeconds(1)));
+		String applied = add(p -> p.posted(old).status("APPLIED"));
+		String undatedRecent = add(p -> p);
+		add(p -> p.seen(old));
+
+		JobPage page = query(q -> q.postedSince(cutoff));
+		assertThat(ids(page)).containsExactlyInAnyOrder(recent, applied, undatedRecent);
+		assertThat(page.total()).isEqualTo(3);
+		assertThat(ids(query(q -> q))).hasSize(5);
+	}
+
+	@Test
+	void aRecentRepostKeepsAnOldJob() {
+		Instant cutoff = NOW.minus(Duration.ofDays(14));
+		String job = add(p -> p.posted(NOW.minus(Duration.ofDays(40))));
+		String repost = add(p -> p.posted(NOW));
+		jdbc.sql("update job_posting set duplicate_of = :job where id = :id").param("job", job).param("id", repost).update();
+
+		assertThat(ids(query(q -> q.postedSince(cutoff)))).containsExactly(job);
+
+		// A repost whose source no longer describes a job doesn't count.
+		jdbc.sql("update job_posting set extraction_warnings = array[:w] where id = :id")
+			.param("w", ExtractionService.NOT_A_JOB_WARNING)
+			.param("id", repost)
+			.update();
+		assertThat(ids(query(q -> q.postedSince(cutoff)))).isEmpty();
+	}
+
+	@Test
 	void postingsThatAreNotJobsAreHidden() {
 		String job = add(p -> p);
 		String notAJob = add(p -> p);
@@ -178,7 +211,7 @@ class JobStoreQueryTest {
 
 	@Test
 	void relevanceNeedsAQuery() {
-		assertThatThrownBy(() -> new JobQuery(null, null, null, null, null, true, null, true, null, null,
+		assertThatThrownBy(() -> new JobQuery(null, null, null, null, null, true, null, true, null, null, null,
 				Sort.RELEVANCE, 10, null))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("needs a query");
@@ -323,6 +356,7 @@ class JobStoreQueryTest {
 		String summary = "Backend contract role";
 		String status = "NEW";
 		Instant seen = NOW;
+		Instant posted;
 
 		P title(String t) { title = t; return this; }
 		P engagement(String e) { engagement = e; return this; }
@@ -333,6 +367,7 @@ class JobStoreQueryTest {
 		P skills(String... s) { skills = List.of(s); return this; }
 		P summary(String s) { summary = s; return this; }
 		P status(String s) { status = s; return this; }
+		P posted(Instant t) { posted = t; return this; }
 		P seen(Instant t) { seen = t; return this; }
 
 	}
@@ -350,6 +385,7 @@ class JobStoreQueryTest {
 		boolean includeUnrated = true;
 		List<JobStatus> statuses;
 		Instant firstSeenAfter;
+		Instant postedSince;
 		Sort sort;
 		int limit = 20;
 		String cursor;
@@ -364,13 +400,14 @@ class JobStoreQueryTest {
 		Q includeUnrated(boolean b) { includeUnrated = b; return this; }
 		Q statuses(JobStatus... s) { statuses = List.of(s); return this; }
 		Q firstSeenAfter(Instant t) { firstSeenAfter = t; return this; }
+		Q postedSince(Instant t) { postedSince = t; return this; }
 		Q sort(Sort s) { sort = s; return this; }
 		Q limit(int l) { limit = l; return this; }
 		Q cursor(String c) { cursor = c; return this; }
 
 		JobQuery build() {
 			return new JobQuery(text, skills, engagements, workModes, eligibleFor, includeUnclear, minRate,
-					includeUnrated, statuses, firstSeenAfter, sort, limit, cursor);
+					includeUnrated, statuses, firstSeenAfter, postedSince, sort, limit, cursor);
 		}
 
 	}
@@ -393,7 +430,7 @@ class JobStoreQueryTest {
 			.single();
 		// A company of its own, so test postings are never copies of each other (duplicate-postings).
 		NormalisedPosting posting = new NormalisedPosting(p.title, "Acme " + seq, p.engagement, p.workMode, null, null,
-				null, null, null, p.usd, p.confidence, p.scope, p.regions, null, p.skills, p.summary, "desc", null,
+				null, null, null, p.usd, p.confidence, p.scope, p.regions, null, p.skills, p.summary, "desc", p.posted,
 				List.of());
 		postings.upsert(rawId, "test", ref, "https://example.test", posting, embedder.embed(posting.embeddingText()),
 				"test-v1", p.seen, p.seen);

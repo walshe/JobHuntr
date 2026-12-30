@@ -65,10 +65,10 @@ public class SearchJobsService {
 	/** search_jobs arguments as received; null means omitted. */
 	public record Args(String query, List<String> skills, List<Engagement> engagement, List<WorkMode> workModes,
 			String eligibleFor, Boolean includeUnclear, Integer minRateUsdDay, Boolean includeUnrated,
-			List<JobStatus> status, String firstSeenAfter, String sort, Integer limit, String cursor) {
+			List<JobStatus> status, String firstSeenAfter, Integer maxPostingAgeDays, String sort, Integer limit, String cursor) {
 
 		public static Args none() {
-			return new Args(null, null, null, null, null, null, null, null, null, null, null, null, null);
+			return new Args(null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 		}
 
 	}
@@ -214,12 +214,31 @@ public class SearchJobsService {
 					new Applied(firstSeenAfter.toString(), Origin.ARGUMENT.toString(), a.firstSeenAfter().strip()));
 		}
 
+		Integer maxAge = null;
+		if (a.maxPostingAgeDays() != null) {
+			if (a.maxPostingAgeDays() < 0) {
+				throw new ToolInputException("max_posting_age_days must be 0 or more; 0 means no limit.");
+			}
+			maxAge = a.maxPostingAgeDays();
+			applied.put("max_posting_age_days", Applied.of(maxAge, Origin.ARGUMENT));
+		}
+		else if (p != null && p.maxPostingAgeDays() != null) {
+			maxAge = p.maxPostingAgeDays();
+			applied.put("max_posting_age_days", Applied.of(maxAge, Origin.PROFILE));
+		}
+		// Whole days (UTC), so a posting from exactly that many days ago is still shown.
+		Instant postedSince = maxAge == null || maxAge == 0 ? null
+				: LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC)
+					.minusDays(maxAge)
+					.atStartOfDay(ZoneOffset.UTC)
+					.toInstant();
+
 		Sort sort = sort(a.sort(), text);
 		applied.put("sort", Applied.of(sort.name().toLowerCase(Locale.ROOT),
 				a.sort() == null || a.sort().isBlank() ? Origin.DEFAULT : Origin.ARGUMENT));
 
 		JobPage page = search.search(new JobQuery(text, skillList, engagements, workModes, countries, includeUnclear,
-				minRate, includeUnrated, statuses, firstSeenAfter, sort, limit, blankToNull(a.cursor())));
+				minRate, includeUnrated, statuses, firstSeenAfter, postedSince, sort, limit, blankToNull(a.cursor())));
 		return new Result(applied, page.rows().stream().map(SearchJobsService::row).toList(), page.nextCursor(),
 				page.total());
 	}

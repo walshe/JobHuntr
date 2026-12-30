@@ -58,7 +58,7 @@ public class JobTools {
 			Search stored remote/contract job postings. Searches only what is already stored; it never \
 			fetches from job sites (refresh_sources does that).
 			Omitted filters default to the user's profile (engagement, work_modes, eligible_for, \
-			min_rate_usd_day); every filter actually used is echoed in applied_filters with its origin \
+			min_rate_usd_day, max_posting_age_days); every filter actually used is echoed in applied_filters with its origin \
 			(argument, profile or default) — tell the user about defaults that shaped the results. \
 			Status defaults to everything except DISMISSED.
 			Returns {applied_filters, results, next_cursor, total_estimate}. Rows are compact (no \
@@ -100,6 +100,11 @@ public class JobTools {
 					("2026-12-01"). The resolved instant is shown in applied_filters. Use it for "new \
 					since ..." questions.""") String first_seen_after,
 			@McpToolParam(required = false, description = """
+					Leave out unreviewed (NEW) jobs posted more than this many days ago, by their newest \
+					listing; one without a posted date counts from when it was first stored. Jobs with any \
+					other status are kept whatever their age. 0 means no limit. Default: the profile's \
+					max_posting_age_days, else no limit.""") Integer max_posting_age_days,
+			@McpToolParam(required = false, description = """
 					relevance (needs query), newest (first stored, newest first) or rate (highest \
 					USD/day first, unrated last). Default: relevance with a query, otherwise newest.""") String sort,
 			@McpToolParam(required = false, description = "Results per page, 1–50. Default 20.") Integer limit,
@@ -107,7 +112,8 @@ public class JobTools {
 					next_cursor from the previous page; repeat the other arguments unchanged.""") String cursor) {
 		return ToolResults.run("search_jobs",
 				() -> search.search(new SearchJobsService.Args(query, skills, engagement, SearchWorkMode.toDomain(work_modes), eligible_for,
-						include_unclear, min_rate_usd_day, include_unrated, status, first_seen_after, sort, limit,
+						include_unclear, min_rate_usd_day, include_unrated, status, first_seen_after,
+						max_posting_age_days, sort, limit,
 						cursor)));
 	}
 

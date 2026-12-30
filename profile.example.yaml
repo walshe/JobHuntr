@@ -14,6 +14,10 @@ timezone: Europe/Dublin
 # Postings with no stated rate are still shown unless a search sets include_unrated=false.
 min_rate_usd_day: 500
 
+# Optional: leave out jobs posted more than this many days ago. Only affects jobs you haven't reviewed;
+# ones you shortlisted or applied to stay. A job with no posted date counts from when it was first stored.
+# max_posting_age_days: 14
+
 # Engagement types to search by default: CONTRACT, FREELANCE, FIXED_TERM, PERMANENT, UNKNOWN.
 engagements: [CONTRACT, FREELANCE]
 

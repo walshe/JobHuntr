@@ -175,7 +175,7 @@ class McpSurfaceTest {
 		// Arguments are snake_case and enums are advertised.
 		JsonNode searchSchema = ToolResults.JSON.valueToTree(search.inputSchema());
 		assertThat(searchSchema.get("properties").propertyNames()).contains("work_modes", "eligible_for",
-				"min_rate_usd_day", "first_seen_after", "include_unrated");
+				"min_rate_usd_day", "first_seen_after", "include_unrated", "max_posting_age_days");
 		assertThat(searchSchema.path("required").isEmpty()).as(searchSchema.toString()).isTrue();
 		assertThat(searchSchema.toString()).contains("FIXED_TERM"); // enum values are advertised
 		assertThat(strings(searchSchema.get("properties").get("work_modes").get("items").get("enum")))
@@ -242,6 +242,37 @@ class McpSurfaceTest {
 
 		// A country given in the call replaces them all.
 		assertThat(ids(json(call("search_jobs", Map.of("eligible_for", "IE"))))).containsExactly(eu);
+	}
+
+	@Test
+	void profileLimitsThePostingAgeOfUnreviewedJobs() throws IOException {
+		String recent = add("Recent", "CONTRACT", 600, "WORLDWIDE", List.of(), NOW);
+		String old = add("Old", "CONTRACT", 600, "WORLDWIDE", List.of(), NOW);
+		posted(recent, NOW.minus(Duration.ofDays(14)));
+		posted(old, NOW.minus(Duration.ofDays(15)));
+		JsonNode unlimited = json(call("search_jobs", Map.of()));
+		assertThat(ids(unlimited)).containsExactlyInAnyOrder(recent, old);
+		assertThat(unlimited.get("applied_filters").has("max_posting_age_days")).isFalse();
+
+		Files.writeString(PROFILE, PROFILE_YAML + "max_posting_age_days: 14\n");
+		JsonNode r = json(call("search_jobs", Map.of()));
+		assertThat(ids(r)).containsExactly(recent);
+		JsonNode age = r.get("applied_filters").get("max_posting_age_days");
+		assertThat(age.get("value").asInt()).isEqualTo(14);
+		assertThat(age.get("origin").asString()).isEqualTo("profile");
+
+		assertThat(ids(json(call("search_jobs", Map.of("max_posting_age_days", 0))))).containsExactlyInAnyOrder(recent, old);
+		assertThat(call("search_jobs", Map.of("max_posting_age_days", -1)).isError()).isTrue();
+
+		call("set_job_status", Map.of("ids", List.of(old), "status", "APPLIED"));
+		assertThat(ids(json(call("search_jobs", Map.of())))).containsExactlyInAnyOrder(recent, old);
+	}
+
+	void posted(String id, Instant at) {
+		jdbc.sql("update job_posting set posted_at = :at where id = :id")
+			.param("at", Timestamp.from(at))
+			.param("id", id)
+			.update();
 	}
 
 	@Test

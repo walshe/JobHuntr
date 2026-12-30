@@ -64,7 +64,8 @@ Flow: propose → implement the tasks group by group, ticking checkboxes in `tas
 wrappers for these steps in `.claude/skills/` and `.claude/commands/opsx/`. Other tools can follow
 the same steps by hand or with the `openspec` CLI.
 
-**Current work in progress:** `getwork-source` (new source: remote jobs from the getwork.dev JSON API for a
+**Current work in progress:** `max-posting-age` (`max_posting_age_days` in `profile.yaml`: searches leave out
+unreviewed jobs posted longer ago), `getwork-source` (new source: remote jobs from the getwork.dev JSON API for a
 list of places; merged, to be archived, in `openspec/changes/getwork-source/`) and `also-eligible-countries`
 (`also_eligible_for` in `profile.yaml`: searches also keep postings open to these countries; merged, to be archived). Recently archived: `fit-scoring` (**not built**: an LLM
 rating jobs against the profile did not rank them well enough; see its `design.md` before trying again),
