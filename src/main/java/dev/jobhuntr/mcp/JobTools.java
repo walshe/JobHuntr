@@ -102,7 +102,7 @@ public class JobTools {
 			@McpToolParam(required = false, description = """
 					Leave out unreviewed (NEW) jobs posted more than this many days ago, by their newest \
 					listing; one without a posted date counts from when it was first stored. Jobs with any \
-					other status are kept whatever their age. 0 means no limit. Default: the profile's \
+					other status are kept whatever their age. 0–60; 0 means no limit. Default: the profile's \
 					max_posting_age_days, else no limit.""") Integer max_posting_age_days,
 			@McpToolParam(required = false, description = """
 					relevance (needs query), newest (first stored, newest first) or rate (highest \

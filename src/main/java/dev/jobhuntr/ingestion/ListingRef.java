@@ -1,5 +1,7 @@
 package dev.jobhuntr.ingestion;
 
+import java.time.Instant;
+
 /**
  * A pointer to one listing found by {@link SourceConnector#discover}. Our sources return the content
  * during discovery (API JSON, HN comment, RSS item), so the body travels with the ref and
@@ -8,6 +10,13 @@ package dev.jobhuntr.ingestion;
  * hash differs from the stored one.
  *
  * @param hashInput what the content hash covers; null means the whole body
+ * @param postedAt the posting date given with a ref that has no body; null when unknown
  */
-public record ListingRef(String sourceRef, String url, String contentType, String body, String hashInput) {
+public record ListingRef(String sourceRef, String url, String contentType, String body, String hashInput,
+		Instant postedAt) {
+
+	public ListingRef(String sourceRef, String url, String contentType, String body, String hashInput) {
+		this(sourceRef, url, contentType, body, hashInput, null);
+	}
+
 }

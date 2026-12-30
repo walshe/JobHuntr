@@ -27,6 +27,8 @@ public record CandidateProfile(String homeCountry, String timezone, Integer minR
 		@JsonDeserialize(using = LenientText.class) String cvSnapshot, CvVariants cvVariants,
 		List<String> alsoEligibleFor, Integer maxPostingAgeDays) {
 
+	public static final int MAX_POSTING_AGE_DAYS = 60;
+
 	public CandidateProfile {
 		homeCountry = homeCountry == null ? null : homeCountry.trim().toUpperCase(Locale.ROOT);
 		alsoEligibleFor = alsoEligibleFor == null ? List.of()

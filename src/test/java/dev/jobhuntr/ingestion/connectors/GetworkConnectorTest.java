@@ -119,6 +119,15 @@ class GetworkConnectorTest {
 			.isNotEqualTo(hash(base));
 	}
 
+	@Test
+	void theRefCarriesThePostingDate() {
+		String jobs = "{\"id\":\"a\",\"published_at\":\"2026-12-28T10:00:00Z\"},{\"id\":\"b\"},{\"id\":\"c\",\"published_at\":\"soon\"}";
+		assertThat(connector(new FakeHttp().onBody("/api/jobs", "{\"total\":3,\"jobs\":[" + jobs + "]}"), cfg())
+			.discover(null)
+			.refs()).extracting(ListingRef::postedAt)
+			.containsExactly(Instant.parse("2026-12-28T10:00:00Z"), null, null);
+	}
+
 	private String hash(String job) {
 		return connector(new FakeHttp().onBody("/api/jobs", "{\"total\":1,\"jobs\":[" + job + "]}"), cfg()).discover(null)
 			.refs()

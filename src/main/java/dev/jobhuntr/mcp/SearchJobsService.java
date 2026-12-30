@@ -216,8 +216,9 @@ public class SearchJobsService {
 
 		Integer maxAge = null;
 		if (a.maxPostingAgeDays() != null) {
-			if (a.maxPostingAgeDays() < 0) {
-				throw new ToolInputException("max_posting_age_days must be 0 or more; 0 means no limit.");
+			if (a.maxPostingAgeDays() < 0 || a.maxPostingAgeDays() > CandidateProfile.MAX_POSTING_AGE_DAYS) {
+				throw new ToolInputException("max_posting_age_days must be 0 to "
+						+ CandidateProfile.MAX_POSTING_AGE_DAYS + "; 0 means no limit.");
 			}
 			maxAge = a.maxPostingAgeDays();
 			applied.put("max_posting_age_days", Applied.of(maxAge, Origin.ARGUMENT));

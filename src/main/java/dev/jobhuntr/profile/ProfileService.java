@@ -140,8 +140,10 @@ public class ProfileService {
 		if (p.minRateUsdDay() != null && p.minRateUsdDay() < 0) {
 			problems.add("min_rate_usd_day must be 0 or more");
 		}
-		if (p.maxPostingAgeDays() != null && p.maxPostingAgeDays() < 1) {
-			problems.add("max_posting_age_days must be 1 or more; remove it for no limit");
+		if (p.maxPostingAgeDays() != null
+				&& (p.maxPostingAgeDays() < 1 || p.maxPostingAgeDays() > CandidateProfile.MAX_POSTING_AGE_DAYS)) {
+			problems.add("max_posting_age_days must be 1 to " + CandidateProfile.MAX_POSTING_AGE_DAYS
+					+ "; remove it for no limit");
 		}
 		if (p.engagements() != null && p.engagements().isEmpty()) {
 			problems.add("engagements is empty; remove it for no default, or list values");

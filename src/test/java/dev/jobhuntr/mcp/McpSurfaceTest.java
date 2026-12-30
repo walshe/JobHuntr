@@ -263,6 +263,7 @@ class McpSurfaceTest {
 
 		assertThat(ids(json(call("search_jobs", Map.of("max_posting_age_days", 0))))).containsExactlyInAnyOrder(recent, old);
 		assertThat(call("search_jobs", Map.of("max_posting_age_days", -1)).isError()).isTrue();
+		assertThat(call("search_jobs", Map.of("max_posting_age_days", 61)).isError()).isTrue();
 
 		call("set_job_status", Map.of("ids", List.of(old), "status", "APPLIED"));
 		assertThat(ids(json(call("search_jobs", Map.of())))).containsExactlyInAnyOrder(recent, old);

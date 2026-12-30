@@ -12,7 +12,7 @@ The tool SHALL accept:
 - `include_unrated` (bool, optional): default true.
 - `status` (enum[], optional): default all statuses except DISMISSED.
 - `first_seen_after` (string, optional): ISO-8601 instant, or a duration like "7d", "48h" or "P2W", interpreted relative to now.
-- `max_posting_age_days` (int, 0 or more, optional): default profile.max_posting_age_days, else no limit; 0 means no limit. Leaves out NEW jobs posted before the start of the day (UTC) that many days ago; jobs with any other status are kept.
+- `max_posting_age_days` (int 0–60, optional): default profile.max_posting_age_days, else no limit; 0 means no limit. Leaves out NEW jobs posted before the start of the day (UTC) that many days ago; jobs with any other status are kept.
 - `sort` (enum relevance|newest|rate, optional): default relevance when query is given, otherwise newest.
 - `limit` (int 1–50, optional): default 20.
 - `cursor` (string, optional).

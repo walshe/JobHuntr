@@ -28,33 +28,6 @@ public final class ExtractionInput {
 		};
 	}
 
-	/** When the source says the listing was posted (Remotive publication_date, RSS pubDate, getwork published_at); else null. */
-	public static java.time.Instant postedAt(RawDocument doc) {
-		try {
-			return switch (doc.contentType()) {
-				case "application/json" -> {
-					String d = JSON.readTree(doc.body()).path("publication_date").asString("");
-					yield d.isBlank() ? null
-							: java.time.LocalDateTime.parse(d).toInstant(java.time.ZoneOffset.UTC);
-				}
-				case "application/rss+xml" -> {
-					String d = Jsoup.parse(doc.body(), "", Parser.xmlParser()).select("pubDate").text();
-					yield d.isBlank() ? null
-							: java.time.ZonedDateTime.parse(d, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
-								.toInstant();
-				}
-				case GetworkConnector.CONTENT_TYPE -> {
-					String d = JSON.readTree(doc.body()).path("published_at").asString("");
-					yield d.isBlank() ? null : java.time.Instant.parse(d);
-				}
-				default -> null; // HN comments: the thread month is known, the comment time isn't stored
-			};
-		}
-		catch (RuntimeException e) {
-			return null;
-		}
-	}
-
 	static String htmlToText(String html) {
 		Document d = Jsoup.parse(html);
 		d.outputSettings().prettyPrint(false);

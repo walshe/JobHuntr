@@ -10,6 +10,8 @@ roles that are probably no longer active.
   longer ago than that. Without it, nothing changes.
 - `search_jobs` gets the same argument, to override the profile (0 means no limit), and echoes the value
   in `applied_filters`.
+- The most either accepts is 60 days.
+- A listing renewed by its source with a newer date gets that date, without being extracted again.
 
 ## Capabilities
 
@@ -19,6 +21,7 @@ roles that are probably no longer active.
 - `candidate-profile`: the new field and its place in the search defaults.
 - `job-store`: the posted-since bound.
 - `mcp-surface`: the new `search_jobs` argument.
+- `source-ingestion`: newer posting dates of unchanged listings.
 
 ## Non-goals / Deferred
 
@@ -31,5 +34,6 @@ roles that are probably no longer active.
 ## Impact
 
 - `profile/CandidateProfile`, `profile/ProfileService`, `store/JobQuery`, `store/JobSearch`,
-  `mcp/SearchJobsService`, `mcp/JobTools`, `profile.example.yaml`.
+  `mcp/SearchJobsService`, `mcp/JobTools`, `profile.example.yaml`,
+  `ingestion/RawDocumentStore`, `ingestion/ListingRef`, `ingestion/PostedDate`, `store/PostingStore`.
 - No database change.

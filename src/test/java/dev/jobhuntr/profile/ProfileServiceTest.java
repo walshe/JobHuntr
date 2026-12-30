@@ -70,11 +70,14 @@ class ProfileServiceTest {
 	}
 
 	@Test
-	void maxPostingAgeIsAPositiveNumberOfDays() throws IOException {
+	void maxPostingAgeIsOneToSixtyDays() throws IOException {
 		assertThat(new ProfileService(write("max_posting_age_days: 14\n")).current().profile().maxPostingAgeDays())
 			.isEqualTo(14);
 		assertThat(new ProfileService(write("max_posting_age_days: 0\n")).current().error())
-			.contains("max_posting_age_days must be 1 or more");
+			.contains("max_posting_age_days must be 1 to 60");
+		assertThat(new ProfileService(write("max_posting_age_days: 60\n")).current().ok()).isTrue();
+		assertThat(new ProfileService(write("max_posting_age_days: 61\n")).current().error())
+			.contains("max_posting_age_days must be 1 to 60");
 	}
 
 	@Test
