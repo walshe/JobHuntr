@@ -11,6 +11,7 @@ import dev.jobhuntr.ingestion.Discovery;
 import dev.jobhuntr.ingestion.HttpFetcher;
 import dev.jobhuntr.ingestion.ListingRef;
 import dev.jobhuntr.ingestion.Pacer;
+import dev.jobhuntr.ingestion.PostedDate;
 import dev.jobhuntr.ingestion.RawDocument;
 import dev.jobhuntr.ingestion.SourceConnector;
 import dev.jobhuntr.ingestion.SourcesProperties;
@@ -119,7 +120,8 @@ public class GetworkConnector implements SourceConnector {
 					continue;
 				}
 				refs.putIfAbsent(id,
-						new ListingRef(id, "https://getwork.dev/jobs/" + id + "/", CONTENT_TYPE, null, hashInput(job)));
+						new ListingRef(id, "https://getwork.dev/jobs/" + id + "/", CONTENT_TYPE, null, hashInput(job),
+								PostedDate.parse(job.path("published_at").asString(""))));
 			}
 			offset += PAGE;
 			if (offset >= total || offset > MAX_OFFSET || page.path("jobs").isEmpty()) {
@@ -131,7 +133,8 @@ public class GetworkConnector implements SourceConnector {
 
 	/**
 	 * What counts as a change to a job (design D3): what the employer states. Left out are the publication
-	 * date, which moves when a posting is refreshed, and the tags the site derives (stack, seniority, role).
+	 * date, which moves when a posting is refreshed (it travels in the ref instead), and the
+	 * tags the site derives (stack, seniority, role).
 	 */
 	private static String hashInput(JsonNode job) {
 		ObjectNode h = JSON.createObjectNode();

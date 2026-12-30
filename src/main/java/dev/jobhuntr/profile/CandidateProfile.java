@@ -14,7 +14,8 @@ import tools.jackson.databind.annotation.JsonDeserialize;
  *
  * <p>
  * {@code also_eligible_for} lists other countries whose postings the user can take while living in
- * {@code home_country} (also-eligible-countries change).
+ * {@code home_country} (also-eligible-countries change). {@code max_posting_age_days} keeps old unreviewed
+ * postings out of searches (max-posting-age change).
  *
  * <p>
  * {@code name}, {@code cv_snapshot} and {@code cv_variants} are optional and only used for application
@@ -24,7 +25,9 @@ public record CandidateProfile(String homeCountry, String timezone, Integer minR
 		List<Engagement> engagements, List<WorkMode> workModes, List<String> coreSkills, List<String> avoid,
 		String notes, @JsonDeserialize(using = LenientText.class) String name,
 		@JsonDeserialize(using = LenientText.class) String cvSnapshot, CvVariants cvVariants,
-		List<String> alsoEligibleFor) {
+		List<String> alsoEligibleFor, Integer maxPostingAgeDays) {
+
+	public static final int MAX_POSTING_AGE_DAYS = 60;
 
 	public CandidateProfile {
 		homeCountry = homeCountry == null ? null : homeCountry.trim().toUpperCase(Locale.ROOT);

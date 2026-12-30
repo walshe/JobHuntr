@@ -22,13 +22,14 @@ import dev.jobhuntr.domain.WorkMode;
  * @param includeUnrated with minRateUsdDay, also include postings that have no USD/day estimate
  * @param statuses status set
  * @param firstSeenAfter exclusive lower bound on first_seen_at
+ * @param postedSince leaves out unreviewed (NEW) jobs with no listing posted at or after this time
  * @param sort null for the default: RELEVANCE with text, otherwise NEWEST
  * @param limit page size, at least 1
  * @param cursor next_cursor from the previous page of the same query; null for the first page
  */
 public record JobQuery(String text, List<String> skills, List<Engagement> engagements, List<WorkMode> workModes,
 		List<String> eligibleFor, boolean includeUnclear, Integer minRateUsdDay, boolean includeUnrated,
-		List<JobStatus> statuses, Instant firstSeenAfter, Sort sort, int limit, String cursor) {
+		List<JobStatus> statuses, Instant firstSeenAfter, Instant postedSince, Sort sort, int limit, String cursor) {
 
 	public enum Sort {
 
@@ -58,12 +59,12 @@ public record JobQuery(String text, List<String> skills, List<Engagement> engage
 
 	/** An empty query with the given page size: no filters, newest first. */
 	public static JobQuery all(int limit) {
-		return new JobQuery(null, null, null, null, null, true, null, true, null, null, null, limit, null);
+		return new JobQuery(null, null, null, null, null, true, null, true, null, null, null, null, limit, null);
 	}
 
 	/**
-	 * Identifies the result set a cursor belongs to. first_seen_after is left out because search_jobs
-	 * resolves durations like "7d" against the current time, so it moves slightly between pages.
+	 * Identifies the result set a cursor belongs to. first_seen_after and postedSince are left out because
+	 * search_jobs resolves them against the current time, so they can move between pages.
 	 */
 	String fingerprint() {
 		return String.join("|", String.valueOf(text), skills.toString(), engagements.toString(), workModes.toString(),

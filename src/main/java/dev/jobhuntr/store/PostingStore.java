@@ -34,7 +34,8 @@ public class PostingStore {
 	/**
 	 * Inserts or updates the posting for a raw document; returns true if it was new. A new posting takes
 	 * first/last seen from its raw document's fetch history; an update leaves them alone (fetches keep
-	 * last_seen_at current), so re-extraction never makes an old listing look fresh. A jp_ id collision
+	 * last_seen_at current), so re-extraction never makes an old listing look fresh. A posting date
+	 * only moves forward: the stored document can be older than the last date seen. A jp_ id collision
 	 * throws DuplicateKeyException: the caller retries in a new transaction.
 	 */
 	public boolean upsert(long rawDocumentId, String source, String sourceRef, String url, NormalisedPosting p,
@@ -57,7 +58,8 @@ public class PostingStore {
 				  usd_day_est = excluded.usd_day_est, rate_confidence = excluded.rate_confidence,
 				  remote_scope = excluded.remote_scope, allowed_regions = excluded.allowed_regions,
 				  tz_overlap = excluded.tz_overlap, skills = excluded.skills, summary = excluded.summary,
-				  description = excluded.description, posted_at = excluded.posted_at,
+				  description = excluded.description,
+				  posted_at = greatest(job_posting.posted_at, excluded.posted_at),
 				  extraction_warnings = excluded.extraction_warnings,
 				  extractor_version = excluded.extractor_version, embedding = excluded.embedding
 				returning id, (xmax = 0) as inserted""")

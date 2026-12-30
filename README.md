@@ -237,8 +237,9 @@ cp profile.example.yaml profile.yaml
 
 Edit `profile.yaml` (gitignored). It sets your home country, timezone, minimum day rate (USD),
 engagement types, work modes, core skills, things to avoid, and free-text notes. If you can also take
-jobs open only to another country, list it in `also_eligible_for` (e.g. `[GB]`). Search uses it for
-defaults and `/triage_new` uses it for judgement. Edits apply on the next request; there's no need
+jobs open only to another country, list it in `also_eligible_for` (e.g. `[GB]`). To stop seeing old
+postings, set `max_posting_age_days` (1 to 60, e.g. `14`); jobs you've already shortlisted or applied to stay.
+Search uses the profile for defaults and `/triage_new` uses it for judgement. Edits apply on the next request; there's no need
 to restart. If the file is invalid, the error appears in search results and in the `profile://me`
 resource, and searches fall back to neutral defaults.
 

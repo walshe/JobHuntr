@@ -245,7 +245,7 @@ public class IngestionRunService {
 				try {
 					Instant now = clock.instant();
 					boolean known = ref.body() == null && ref.hashInput() != null && store.seenUnchanged(source.id(),
-							ref.sourceRef(), RawDocument.sha256(ref.hashInput()), now);
+							ref.sourceRef(), RawDocument.sha256(ref.hashInput()), ref.postedAt(), now);
 					boolean unchanged = known
 							|| store.save(source.fetch(ref, now), now) == RawDocumentStore.Result.UNCHANGED;
 					counts.fetched++;

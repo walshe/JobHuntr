@@ -153,6 +153,16 @@ public class JobSearch {
 			and.add("first_seen_at > :firstSeenAfter");
 			params.put("firstSeenAfter", Timestamp.from(q.firstSeenAfter()));
 		}
+		if (q.postedSince() != null) {
+			// Only unreviewed jobs age out: an old job the user applied to must stay findable. A listing with
+			// no posted date counts from when it was first stored (max-posting-age change, design D2, D3).
+			and.add("""
+					(status <> 'NEW' or coalesce(posted_at, first_seen_at) >= :postedSince
+					  or exists (select 1 from job_posting c where c.duplicate_of = job_posting.id
+					    and not (cast(:notAJob as text) = any(c.extraction_warnings))
+					    and coalesce(c.posted_at, c.first_seen_at) >= :postedSince))""");
+			params.put("postedSince", Timestamp.from(q.postedSince()));
+		}
 		return String.join(" and ", and);
 	}
 

@@ -14,6 +14,7 @@ import java.util.function.Consumer;
 
 import dev.jobhuntr.domain.Engagement;
 import dev.jobhuntr.embedding.LocalEmbedder;
+import dev.jobhuntr.ingestion.PostedDate;
 import dev.jobhuntr.ingestion.RawDocument;
 import dev.jobhuntr.ingestion.run.RunStep;
 import dev.jobhuntr.ingestion.run.SourceCounts;
@@ -307,7 +308,7 @@ public class ExtractionService implements RunStep {
 				confidence.name(),
 				x.remoteScope() == null ? "UNCLEAR" : x.remoteScope().name(), region.regions(), blankToNull(x.tzOverlap()),
 				skills.normalise(x.skills()), x.summary() == null ? null : truncate(x.summary().trim(), 200),
-				truncate(description, MAX_DESCRIPTION), ExtractionInput.postedAt(doc), List.copyOf(warnings));
+				truncate(description, MAX_DESCRIPTION), PostedDate.of(doc), List.copyOf(warnings));
 	}
 
 	/**
