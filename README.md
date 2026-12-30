@@ -193,8 +193,8 @@ Fill in:
 | `JOBICY_RSS` | Jobicy feed. Defaults to remote developer **contracts**; turn off with `JOBHUNTR_SOURCES_RSS_JOBICY_ENABLED=false`. |
 | `HIMALAYAS_RSS` | Himalayas feed, off by default (its feed mixes all job types and can't be filtered). Set it to `https://himalayas.app/jobs/rss` to turn it on. |
 
-getwork.dev is on by default and needs no key. It reads remote jobs in Ireland, the UK, Poland, Israel,
-the UAE and Hong Kong, in the rest of Europe and worldwide; change `jobhuntr.sources.getwork.*` in `application.properties` (regions, countries, roles,
+getwork.dev is on by default and needs no key. It reads remote jobs in Ireland, the UK, France, Belgium,
+the Netherlands, Poland, Israel, the UAE and Hong Kong, in the rest of Europe and worldwide; change `jobhuntr.sources.getwork.*` in `application.properties` (regions, countries, roles,
 companies), or turn it off with `JOBHUNTR_SOURCES_GETWORK_ENABLED=false`. Its jobs are mostly permanent, so
 they show in default searches only if `engagements` in `profile.yaml` includes `PERMANENT`. The first run
 opens about 500 jobs, one a second, and costs roughly $0.40 in LLM calls; later runs open only new and
